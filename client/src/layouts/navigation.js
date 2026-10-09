@@ -1,0 +1,49 @@
+import {
+  BadgeCheck,
+  Building2,
+  FileText,
+  Home,
+  LayoutDashboard,
+  MapPinned,
+  ScrollText,
+  UserCog,
+  Users,
+} from 'lucide-react';
+
+/** `soon` marks modules scheduled for later phases; they render disabled. */
+export const adminNav = [
+  {
+    label: 'Overview',
+    items: [{ to: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard }],
+  },
+  {
+    label: 'Administration',
+    items: [
+      { to: '/admin/barangays', label: 'Barangays', icon: Building2 },
+      { to: '/admin/locations', label: 'Provinces & Cities', icon: MapPinned },
+      { to: '/admin/users', label: 'Users', icon: UserCog },
+      { label: 'Audit Trail', icon: ScrollText, soon: 'Phase 2' },
+    ],
+  },
+];
+
+export function brgyNav(role) {
+  return [
+    {
+      label: 'Overview',
+      items: [{ to: '/brgy/dashboard', label: 'Dashboard', icon: LayoutDashboard }],
+    },
+    {
+      label: 'Records',
+      items: [
+        { label: 'Residents', icon: Users, soon: 'Phase 3' },
+        { label: 'Households', icon: Home, soon: 'Phase 4' },
+        { label: 'Eligibility', icon: BadgeCheck, soon: 'Phase 5' },
+        { label: 'Reports', icon: FileText, soon: 'Phase 6' },
+      ],
+    },
+    ...(role === 'brgy_admin'
+      ? [{ label: 'Barangay', items: [{ to: '/brgy/users', label: 'Staff accounts', icon: UserCog }] }]
+      : []),
+  ];
+}

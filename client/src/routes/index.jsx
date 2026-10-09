@@ -1,0 +1,62 @@
+import { createBrowserRouter } from 'react-router';
+import { useAuth } from '@/context/AuthContext';
+import { AppShell } from '@/layouts/AppShell';
+import { adminNav, brgyNav } from '@/layouts/navigation';
+import AdminBarangayDetail from '@/pages/admin/BarangayDetail';
+import AdminBarangays from '@/pages/admin/Barangays';
+import AdminDashboard from '@/pages/admin/Dashboard';
+import AdminLocations from '@/pages/admin/Locations';
+import AdminUsers from '@/pages/admin/Users';
+import Login from '@/pages/auth/Login';
+import BrgyDashboard from '@/pages/brgy/Dashboard';
+import BrgyUsers from '@/pages/brgy/Users';
+import NotFound from '@/pages/NotFound';
+import { GuestOnly, HomeRedirect, RequireAuth } from './guards';
+
+function BrgyShell() {
+  const { user } = useAuth();
+  return <AppShell nav={brgyNav(user?.role)} />;
+}
+
+export const router = createBrowserRouter([
+  { path: '/', element: <HomeRedirect /> },
+  {
+    element: <GuestOnly />,
+    children: [{ path: '/login', element: <Login /> }],
+  },
+  {
+    path: '/admin',
+    element: <RequireAuth roles={['super_admin']} />,
+    children: [
+      {
+        element: <AppShell nav={adminNav} />,
+        children: [
+          { index: true, element: <HomeRedirect /> },
+          { path: 'dashboard', element: <AdminDashboard /> },
+          { path: 'barangays', element: <AdminBarangays /> },
+          { path: 'barangays/:id', element: <AdminBarangayDetail /> },
+          { path: 'locations', element: <AdminLocations /> },
+          { path: 'users', element: <AdminUsers /> },
+        ],
+      },
+    ],
+  },
+  {
+    path: '/brgy',
+    element: <RequireAuth roles={['brgy_admin', 'brgy_staff', 'viewer']} />,
+    children: [
+      {
+        element: <BrgyShell />,
+        children: [
+          { index: true, element: <HomeRedirect /> },
+          { path: 'dashboard', element: <BrgyDashboard /> },
+          {
+            element: <RequireAuth roles={['brgy_admin']} />,
+            children: [{ path: 'users', element: <BrgyUsers /> }],
+          },
+        ],
+      },
+    ],
+  },
+  { path: '*', element: <NotFound /> },
+]);

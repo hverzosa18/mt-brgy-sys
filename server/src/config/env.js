@@ -17,6 +17,8 @@ const schema = z.object({
   LOGIN_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
   LOGIN_LOCK_MINUTES: z.coerce.number().int().positive().default(15),
   TRUST_PROXY: z.coerce.number().int().min(0).default(1),
+  /** Where resident photos / IDs are stored; relative paths resolve from the server folder. */
+  UPLOAD_DIR: z.string().default('uploads'),
 });
 
 const parsed = schema.safeParse(process.env);

@@ -25,6 +25,7 @@ const TABS = [
   { value: 'login', label: 'Login' },
   { value: 'admin', label: 'Admin Panel Logs' },
   { value: 'users', label: 'User Management Logs' },
+  { value: 'records', label: 'Resident Records' },
   { value: 'all', label: 'All Activity' },
 ];
 
@@ -50,6 +51,8 @@ const ACTION_VARIANT = {
 };
 
 const CRUD_ACTIONS = ['create', 'update', 'delete'];
+/** Barangay data modules (households & eligibility join this tab in Phases 4–5). */
+const RECORD_MODULES = ['resident'];
 
 function ActionBadge({ action }) {
   return <Badge variant={ACTION_VARIANT[action] ?? 'outline'}>{AUDIT_ACTION_LABELS[action] ?? action}</Badge>;
@@ -75,7 +78,7 @@ function Actor({ user, fallback }) {
 /** Best human label for the record an audit row is about. */
 function recordLabel(row) {
   const v = row.newValues ?? row.oldValues ?? {};
-  return v.name ?? v.email ?? (row.recordId ? `${row.recordId.slice(0, 8)}…` : '—');
+  return v.fullName ?? v.name ?? v.email ?? (row.recordId ? `${row.recordId.slice(0, 8)}…` : '—');
 }
 
 function BarangayCell({ barangay }) {
@@ -271,6 +274,7 @@ export function AuditTrail({ scoped = false }) {
     login: { fn: auditApi.login, q: { ...common, status: params.status } },
     admin: { fn: auditApi.list, q: { ...common, module: params.module ?? ADMIN_PANEL_MODULES.join(','), action: params.action } },
     users: { fn: auditApi.users, q: { ...common, action: params.action } },
+    records: { fn: auditApi.list, q: { ...common, module: params.module ?? RECORD_MODULES.join(','), action: params.action } },
     all: { fn: auditApi.activity, q: common },
   }[tab];
 
@@ -285,7 +289,7 @@ export function AuditTrail({ scoped = false }) {
   const clearFilters = () =>
     setParams({ from: '', to: '', module: '', action: '', status: '', userId: '', barangayId: '', search: '' });
 
-  const colCount = { login: 5, admin: 6, users: 5, all: 5 }[tab] + (showBarangay ? 1 : 0);
+  const colCount = { login: 5, admin: 6, users: 5, records: 5, all: 5 }[tab] + (showBarangay ? 1 : 0);
 
   return (
     <div className="space-y-4">
@@ -342,7 +346,7 @@ export function AuditTrail({ scoped = false }) {
             </Select>
           )}
 
-          {(tab === 'admin' || tab === 'users') && (
+          {(tab === 'admin' || tab === 'users' || tab === 'records') && (
             <Select value={params.action ?? 'all'} onValueChange={(v) => setParams({ action: v })}>
               <SelectTrigger className="w-full xl:w-36">
                 <SelectValue />

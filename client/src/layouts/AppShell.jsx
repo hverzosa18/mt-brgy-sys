@@ -84,7 +84,7 @@ function SidebarContents({ nav, scopeLabel, onNavigate }) {
       </div>
       <SidebarNav nav={nav} onNavigate={onNavigate} />
       <div className="border-sidebar-border text-sidebar-foreground/50 border-t px-5 py-3 text-[11px]">
-        v0.2 · Phase 2 Audit
+        v0.3 · Phase 3 Residents
       </div>
     </div>
   );

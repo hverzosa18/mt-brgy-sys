@@ -1,7 +1,7 @@
 # Barangay Information System
 
 Multi-barangay records platform on the PERN stack (PostgreSQL · Express · React · Node.js).
-This repository implements **Phase 1 — Foundation** and **Phase 2 — Audit System** of the implementation plan.
+This repository implements **Phase 1 — Foundation**, **Phase 2 — Audit System** and **Phase 3 — Residents** of the implementation plan.
 
 | Layer | Choice |
 | --- | --- |
@@ -66,7 +66,7 @@ mt-brgy-sys/
 ├─ server/
 │  ├─ prisma/
 │  │  ├─ schema.prisma       # Phase 1 data model
-│  │  ├─ migrations/         # 20261009000000_init, 20261009010000_audit
+│  │  ├─ migrations/         # init, audit, residents
 │  │  ├─ sql/app_user.sql    # optional restricted DB role for production
 │  │  ├─ data/psgc.json      # PSGC import (Apache-2.0, isaacdarcilla/philippine-addresses)
 │  │  └─ seed.js
@@ -75,8 +75,8 @@ mt-brgy-sys/
 │     ├─ app.js
 │     ├─ config/             # env validation, constants
 │     ├─ db/                 # Prisma client
-│     ├─ middlewares/        # auth, authorize, tenantScope, audit, validate, rateLimit, error
-│     ├─ services/           # auth, token, geo, user, stats, audit
+│     ├─ middlewares/        # auth, authorize, tenantScope, audit, upload, validate, rateLimit, error
+│     ├─ services/           # auth, token, geo, user, stats, audit, resident, storage
 │     ├─ controllers/
 │     ├─ routes/
 │     └─ validators/         # re-exports @brgy/shared
@@ -141,6 +141,38 @@ mt-brgy-sys/
 > Note: the spec's `AuditModule` enum gained `province` and `city`, so geography edits are labelled
 > precisely; the Admin Panel tab shows province, city and barangay entries.
 
+## Phase 3 scope — Residents
+
+**Database** — `residents` (spec §5.5) with `ResidentStatus` and `Sector` enums, the JSONB `profile`
+(religion, nationality, blood type, income bracket, employment status, registered voter, precinct no.)
+and the §5.8 indexes: `(barangay_id, last_name)`, `(household_id)`, GIN on `sectors`, and `pg_trgm` GIN
+indexes on first and last name for fast partial-name search. `household_id` is a plain column until
+Phase 4 adds the households table and its foreign key.
+
+**Server**
+- `GET /api/residents` — `search` (every word must match a name part, so "juan cruz" finds
+  "Juan Dela Cruz"), `sector` (comma list), `status`, `sex`, `ageMin`/`ageMax`, `sort` (name · newest · age), `page`.
+- `POST / GET / PATCH / DELETE /api/residents/:id` — soft delete; `profile` is merged on update.
+  Same name + birth date in the same barangay returns `409 possible_duplicate`; resend with
+  `?allowDuplicate=true` after the user confirms.
+- **Senior auto-tagging** on every save (age ≥ 60, spec §10.1). PWD, Solo Parent, 4Ps and IP are tagged
+  manually for now; Phase 5 makes the eligibilities table their source of truth and adds the nightly job.
+- **Photo & valid ID upload** — `POST|GET|DELETE /api/residents/:id/photo` and `/valid-id` (multipart field
+  `file`, 5 MB max). The real file type is checked from its bytes (JPG/PNG/WEBP, plus PDF for IDs).
+  Files live under `server/uploads/` (`UPLOAD_DIR`) and are **not** publicly served — they stream only
+  through these authenticated, barangay-scoped endpoints.
+- Write access: barangay admins and staff. Viewers are read-only.
+- Every change is audited (module `resident`); profile fields appear individually in the diff.
+
+**Client**
+- `/brgy/residents` — sector quick-filter chips with live counts, name search, status / sex / age-group
+  filters, sorting, pagination.
+- `/brgy/residents/new` and `/brgy/residents/:id` — full profile form (personal, contact & address,
+  education & livelihood, health & civic, sectors), photo and valid-ID panels (files chosen before the
+  first save upload right after it), duplicate warning, unsaved-changes guard, read-only mode for viewers.
+- Dashboards show resident, senior, PWD and solo-parent counts; the Audit Trail gains a
+  **Resident Records** tab.
+
 ### Access matrix
 
 | Endpoint | super_admin | brgy_admin | brgy_staff | viewer |
@@ -152,10 +184,12 @@ mt-brgy-sys/
 | Barangays — create / delete | ✓ | | | |
 | Users | all | own barangay, barangay roles only | | |
 | Audit & login logs | all | own barangay | | |
+| Residents — read | all | own | own | own |
+| Residents — write | | own | own | |
 
 ## Next phases
 
-3. Residents · 4. Households · 5. Eligibility · 6. Reports & polish
+4. Households · 5. Eligibility · 6. Reports & polish
 
 ## Notes
 

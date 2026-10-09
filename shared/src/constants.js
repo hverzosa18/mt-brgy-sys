@@ -53,3 +53,100 @@ export const AUDIT_ACTION_LABELS = Object.freeze({
   login_failed: 'Failed sign-in',
   export: 'Exported',
 });
+
+// ─── Residents (Phase 3) ──────────────────────────────────────────────
+export const SEX_OPTIONS = ['male', 'female'];
+export const SEX_LABELS = Object.freeze({ male: 'Male', female: 'Female' });
+
+export const RESIDENT_STATUSES = ['active', 'deceased', 'transferred'];
+export const RESIDENT_STATUS_LABELS = Object.freeze({ active: 'Active', deceased: 'Deceased', transferred: 'Transferred' });
+
+export const SECTORS = ['senior', 'pwd', 'solo_parent', 'four_ps', 'ip'];
+export const SECTOR_LABELS = Object.freeze({
+  senior: 'Senior Citizen',
+  pwd: 'PWD',
+  solo_parent: 'Solo Parent',
+  four_ps: '4Ps',
+  ip: 'Indigenous People',
+});
+/** Senior tagging is automatic (age ≥ 60, spec §10.1); the rest are set by staff. */
+export const SENIOR_AGE = 60;
+export const MANUAL_SECTORS = ['pwd', 'solo_parent', 'four_ps', 'ip'];
+
+export const CIVIL_STATUSES = ['single', 'married', 'widowed', 'separated', 'annulled', 'live_in'];
+export const CIVIL_STATUS_LABELS = Object.freeze({
+  single: 'Single',
+  married: 'Married',
+  widowed: 'Widowed',
+  separated: 'Separated',
+  annulled: 'Annulled',
+  live_in: 'Live-in',
+});
+
+export const EDUCATION_LEVELS = [
+  'none',
+  'elementary_undergrad',
+  'elementary_grad',
+  'high_school_undergrad',
+  'high_school_grad',
+  'senior_high_grad',
+  'vocational',
+  'college_undergrad',
+  'college_grad',
+  'post_grad',
+];
+export const EDUCATION_LABELS = Object.freeze({
+  none: 'No formal education',
+  elementary_undergrad: 'Elementary undergraduate',
+  elementary_grad: 'Elementary graduate',
+  high_school_undergrad: 'High school undergraduate',
+  high_school_grad: 'High school graduate',
+  senior_high_grad: 'Senior high graduate',
+  vocational: 'Vocational / TESDA',
+  college_undergrad: 'College undergraduate',
+  college_grad: 'College graduate',
+  post_grad: 'Post-graduate',
+});
+
+export const RELATIONSHIPS_TO_HEAD = ['head', 'spouse', 'child', 'parent', 'sibling', 'grandchild', 'grandparent', 'in_law', 'relative', 'non_relative'];
+export const RELATIONSHIP_LABELS = Object.freeze({
+  head: 'Head',
+  spouse: 'Spouse',
+  child: 'Child',
+  parent: 'Parent',
+  sibling: 'Sibling',
+  grandchild: 'Grandchild',
+  grandparent: 'Grandparent',
+  in_law: 'In-law',
+  relative: 'Other relative',
+  non_relative: 'Non-relative',
+});
+
+export const EMPLOYMENT_STATUSES = ['employed', 'self_employed', 'unemployed', 'student', 'retired', 'homemaker', 'ofw'];
+export const EMPLOYMENT_LABELS = Object.freeze({
+  employed: 'Employed',
+  self_employed: 'Self-employed',
+  unemployed: 'Unemployed',
+  student: 'Student',
+  retired: 'Retired',
+  homemaker: 'Homemaker',
+  ofw: 'OFW',
+});
+
+/** Monthly household-member income brackets (PHP). */
+export const INCOME_BRACKETS = ['none', 'below_10k', '10k_20k', '20k_40k', '40k_70k', '70k_140k', 'above_140k'];
+export const INCOME_LABELS = Object.freeze({
+  none: 'No income',
+  below_10k: 'Below ₱10,000',
+  '10k_20k': '₱10,000 – ₱19,999',
+  '20k_40k': '₱20,000 – ₱39,999',
+  '40k_70k': '₱40,000 – ₱69,999',
+  '70k_140k': '₱70,000 – ₱139,999',
+  above_140k: '₱140,000 and above',
+});
+
+export const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+
+export const UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
+export const PHOTO_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+export const VALID_ID_MIME_TYPES = [...PHOTO_MIME_TYPES, 'application/pdf'];

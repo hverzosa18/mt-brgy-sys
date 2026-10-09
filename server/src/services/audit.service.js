@@ -6,6 +6,14 @@ import { paginated, toSkipTake } from '../utils/pagination.js';
 // ─── Writing ────────────────────────────────────────────────────────────
 
 const SECRET_KEYS = new Set(['password', 'tokenHash', 'token', 'accessToken', 'refreshToken']);
+/** JSONB columns whose contents are flattened into `column.key` entries. */
+const JSON_COLUMNS = new Set(['profile', 'details']);
+
+const scalar = (value) => {
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'bigint') return value.toString();
+  return value;
+};
 
 /**
  * Reduce a record to a flat, JSON-safe snapshot for old/new values:
@@ -16,6 +24,12 @@ export function snapshot(record) {
   const out = {};
   for (const [key, value] of Object.entries(record)) {
     if (SECRET_KEYS.has(key) || key.startsWith('_')) continue;
+    if (JSON_COLUMNS.has(key) && value && typeof value === 'object' && !Array.isArray(value)) {
+      for (const [k, v] of Object.entries(value)) {
+        if (v === null || typeof v !== 'object') out[`${key}.${k}`] = scalar(v);
+      }
+      continue;
+    }
     if (value instanceof Date) out[key] = value.toISOString();
     else if (typeof value === 'bigint') out[key] = value.toString();
     else if (Array.isArray(value)) {

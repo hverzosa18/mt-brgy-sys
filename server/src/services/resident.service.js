@@ -1,0 +1,226 @@
+import { ageFrom, PHOTO_MIME_TYPES, SENIOR_AGE, VALID_ID_MIME_TYPES } from '@brgy/shared';
+import { prisma } from '../db/prisma.js';
+import { HttpError, forbidden, notFound } from '../utils/httpError.js';
+import { paginated, toSkipTake } from '../utils/pagination.js';
+import { fileInfo, removeUpload, saveUpload } from './storage.service.js';
+
+// ─── Helpers ────────────────────────────────────────────────────────────
+
+const toDate = (iso) => new Date(`${iso}T00:00:00.000Z`); // @db.Date — store the calendar day as UTC midnight
+const dateOnly = (d) => (d ? d.toISOString().slice(0, 10) : null);
+
+/** Senior tag is derived from age (spec §10.1); other sectors are kept as entered. */
+export function computeSectors(manual, birthDateISO) {
+  const set = new Set((manual ?? []).filter((s) => s !== 'senior'));
+  if (ageFrom(birthDateISO) >= SENIOR_AGE) set.add('senior');
+  return [...set];
+}
+
+/** API shape: adds age / fullName and exposes dates as YYYY-MM-DD. */
+export function toResident(row) {
+  if (!row) return row;
+  const birthDate = dateOnly(row.birthDate);
+  return {
+    ...row,
+    birthDate,
+    age: birthDate ? ageFrom(birthDate) : null,
+    fullName: [row.firstName, row.middleName, row.lastName, row.suffix].filter(Boolean).join(' '),
+    hasPhoto: Boolean(row.photoUrl),
+    hasValidId: Boolean(row.validIdUrl),
+  };
+}
+
+const scoped = (tenant, extra = {}) => ({ AND: [{ deletedAt: null }, tenant.where('barangayId'), extra] });
+
+const contains = (v) => ({ contains: v, mode: 'insensitive' });
+
+/** Every word must match some part of the name: "juan cruz" finds "Juan Dela Cruz". */
+function nameSearch(search) {
+  const words = search.split(/\s+/).filter(Boolean).slice(0, 5);
+  return words.map((w) => ({
+    OR: [{ firstName: contains(w) }, { middleName: contains(w) }, { lastName: contains(w) }, { suffix: contains(w) }],
+  }));
+}
+
+/** Birth-date bounds for an age range, relative to today. */
+function ageRange(ageMin, ageMax) {
+  const today = new Date();
+  const shift = (years) => {
+    const d = new Date(Date.UTC(today.getFullYear() - years, today.getMonth(), today.getDate()));
+    return d;
+  };
+  const birthDate = {};
+  if (ageMin !== undefined) birthDate.lte = shift(ageMin); // born on/before today − min years
+  if (ageMax !== undefined) birthDate.gt = shift(ageMax + 1); // born after today − (max+1) years
+  return Object.keys(birthDate).length ? { birthDate } : {};
+}
+
+// ─── Queries ────────────────────────────────────────────────────────────
+
+const listSelect = {
+  id: true,
+  barangayId: true,
+  householdId: true,
+  firstName: true,
+  middleName: true,
+  lastName: true,
+  suffix: true,
+  sex: true,
+  birthDate: true,
+  civilStatus: true,
+  contact: true,
+  address: true,
+  photoUrl: true,
+  validIdUrl: true,
+  status: true,
+  sectors: true,
+  createdAt: true,
+  updatedAt: true,
+};
+
+const ORDER = {
+  name: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
+  newest: [{ createdAt: 'desc' }, { id: 'asc' }],
+  age: [{ birthDate: 'asc' }, { lastName: 'asc' }, { id: 'asc' }],
+};
+
+export async function listResidents(q, tenant) {
+  const filters = [
+    q.sector ? { sectors: { hasSome: q.sector } } : {},
+    q.status && q.status !== 'all' ? { status: q.status } : {},
+    q.sex ? { sex: q.sex } : {},
+    q.householdId ? { householdId: q.householdId } : {},
+    tenant.isSuperAdmin && q.barangayId ? { barangayId: q.barangayId } : {},
+    ageRange(q.ageMin, q.ageMax),
+    ...(q.search ? nameSearch(q.search) : []),
+  ];
+  const where = scoped(tenant, { AND: filters });
+  const [rows, total] = await prisma.$transaction([
+    prisma.resident.findMany({ where, select: listSelect, orderBy: ORDER[q.sort], ...toSkipTake(q) }),
+    prisma.resident.count({ where }),
+  ]);
+  return paginated(rows.map(toResident), total, q);
+}
+
+async function findRow(id, tenant) {
+  const row = await prisma.resident.findFirst({
+    where: scoped(tenant, { id }),
+    include: { barangay: { select: { id: true, name: true, city: { select: { name: true } } } } },
+  });
+  if (!row) throw notFound('Resident not found');
+  return row;
+}
+
+export const getResident = async (id, tenant) => toResident(await findRow(id, tenant));
+
+// ─── Mutations ──────────────────────────────────────────────────────────
+
+async function assertNotDuplicate({ barangayId, firstName, lastName, birthDate }, excludeId) {
+  const match = await prisma.resident.findFirst({
+    where: {
+      barangayId,
+      deletedAt: null,
+      firstName: { equals: firstName, mode: 'insensitive' },
+      lastName: { equals: lastName, mode: 'insensitive' },
+      birthDate: toDate(birthDate),
+      ...(excludeId && { NOT: { id: excludeId } }),
+    },
+    select: { id: true },
+  });
+  if (match) {
+    throw new HttpError(409, 'A resident with the same name and birth date is already registered in this barangay.', {
+      code: 'possible_duplicate',
+      residentId: match.id,
+    });
+  }
+}
+
+export async function createResident(input, tenant, { allowDuplicate = false } = {}) {
+  if (!tenant.barangayId) throw forbidden('Residents are registered by barangay accounts');
+  if (!allowDuplicate) await assertNotDuplicate({ ...input, barangayId: tenant.barangayId });
+
+  const row = await prisma.resident.create({
+    data: {
+      ...input,
+      barangayId: tenant.barangayId,
+      birthDate: toDate(input.birthDate),
+      sectors: computeSectors(input.sectors, input.birthDate),
+      profile: input.profile ?? {},
+    },
+  });
+  return toResident(row);
+}
+
+export async function updateResident(id, input, tenant, { allowDuplicate = false } = {}) {
+  const existing = await findRow(id, tenant);
+  const birthDate = input.birthDate ?? dateOnly(existing.birthDate);
+  const manual = input.sectors ?? existing.sectors;
+
+  const nameChanged = input.firstName || input.lastName || input.birthDate;
+  if (nameChanged && !allowDuplicate) {
+    await assertNotDuplicate(
+      {
+        barangayId: existing.barangayId,
+        firstName: input.firstName ?? existing.firstName,
+        lastName: input.lastName ?? existing.lastName,
+        birthDate,
+      },
+      id
+    );
+  }
+
+  const row = await prisma.resident.update({
+    where: { id },
+    data: {
+      ...input,
+      ...(input.birthDate && { birthDate: toDate(input.birthDate) }),
+      // Profile is merged so a partial update doesn't wipe other socio-economic fields.
+      ...(input.profile && { profile: { ...(existing.profile ?? {}), ...input.profile } }),
+      sectors: computeSectors(manual, birthDate),
+    },
+  });
+  return toResident(row);
+}
+
+/** Soft delete (spec §12.2) — the row and its files stay so audit references remain valid. */
+export async function deleteResident(id, tenant) {
+  await findRow(id, tenant);
+  await prisma.resident.update({ where: { id }, data: { deletedAt: new Date() } });
+}
+
+// ─── Files: photo & valid ID ────────────────────────────────────────────
+
+const FILE_KINDS = {
+  photo: { column: 'photoUrl', allowed: PHOTO_MIME_TYPES, label: 'photo' },
+  'valid-id': { column: 'validIdUrl', allowed: VALID_ID_MIME_TYPES, label: 'valid ID' },
+};
+
+export async function setResidentFile(id, kind, file, tenant) {
+  const spec = FILE_KINDS[kind];
+  const existing = await findRow(id, tenant);
+  const key = await saveUpload(file, { folder: `residents/${existing.barangayId}/${kind}`, allowed: spec.allowed });
+  try {
+    const row = await prisma.resident.update({ where: { id }, data: { [spec.column]: key } });
+    await removeUpload(existing[spec.column]);
+    return toResident(row);
+  } catch (err) {
+    await removeUpload(key);
+    throw err;
+  }
+}
+
+export async function clearResidentFile(id, kind, tenant) {
+  const spec = FILE_KINDS[kind];
+  const existing = await findRow(id, tenant);
+  const row = await prisma.resident.update({ where: { id }, data: { [spec.column]: null } });
+  await removeUpload(existing[spec.column]);
+  return toResident(row);
+}
+
+export async function getResidentFile(id, kind, tenant) {
+  const spec = FILE_KINDS[kind];
+  const existing = await findRow(id, tenant);
+  const key = existing[spec.column];
+  if (!key) throw notFound(`No ${spec.label} on file`);
+  return { ...fileInfo(key), name: `${existing.lastName}-${kind}`.replace(/[^\w.-]+/g, '_') };
+}

@@ -38,3 +38,26 @@ export const auditApi = {
   users: (params) => api.get('/audit-logs/users', { params: clean(params) }).then((r) => r.data),
   activity: (params) => api.get('/audit-logs/activity', { params: clean(params) }).then((r) => r.data),
 };
+
+const dup = (allowDuplicate) => (allowDuplicate ? { params: { allowDuplicate: 'true' } } : undefined);
+
+export const residentsApi = {
+  list: (params) => api.get('/residents', { params: clean(params) }).then((r) => r.data),
+  get: (id) => api.get(`/residents/${id}`).then((r) => r.data.data),
+  create: (body, { allowDuplicate } = {}) => api.post('/residents', body, dup(allowDuplicate)).then((r) => r.data.data),
+  update: (id, body, { allowDuplicate } = {}) =>
+    api.patch(`/residents/${id}`, body, dup(allowDuplicate)).then((r) => r.data.data),
+  remove: (id) => api.delete(`/residents/${id}`),
+  /** kind: "photo" | "valid-id" */
+  uploadFile: (id, kind, file, onProgress) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api
+      .post(`/residents/${id}/${kind}`, form, {
+        onUploadProgress: (e) => onProgress?.(e.total ? Math.round((e.loaded / e.total) * 100) : 0),
+      })
+      .then((r) => r.data.data);
+  },
+  removeFile: (id, kind) => api.delete(`/residents/${id}/${kind}`).then((r) => r.data.data),
+  fileBlob: (id, kind) => api.get(`/residents/${id}/${kind}`, { responseType: 'blob' }).then((r) => r.data),
+};

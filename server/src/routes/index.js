@@ -6,6 +6,7 @@ import { tenantScope } from '../middlewares/tenant.js';
 import auditRoutes from './audit.routes.js';
 import authRoutes from './auth.routes.js';
 import { barangayRouter, cityRouter, provinceRouter } from './geo.routes.js';
+import residentRoutes from './resident.routes.js';
 import userRoutes from './user.routes.js';
 
 const router = Router();
@@ -21,6 +22,7 @@ router.use('/cities', cityRouter);
 router.use('/barangays', barangayRouter);
 router.use('/users', userRoutes);
 router.use('/audit-logs', auditRoutes);
+router.use('/residents', residentRoutes);
 router.get('/stats/summary', authenticate, tenantScope, stats.summary);
 
 export default router;

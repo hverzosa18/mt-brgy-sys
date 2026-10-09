@@ -11,6 +11,8 @@ import AdminUsers from '@/pages/admin/Users';
 import Login from '@/pages/auth/Login';
 import BrgyActivity from '@/pages/brgy/Activity';
 import BrgyDashboard from '@/pages/brgy/Dashboard';
+import ResidentFormPage from '@/pages/brgy/ResidentForm';
+import BrgyResidents from '@/pages/brgy/Residents';
 import BrgyUsers from '@/pages/brgy/Users';
 import NotFound from '@/pages/NotFound';
 import { GuestOnly, HomeRedirect, RequireAuth } from './guards';
@@ -53,6 +55,12 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <HomeRedirect /> },
           { path: 'dashboard', element: <BrgyDashboard /> },
+          { path: 'residents', element: <BrgyResidents /> },
+          { path: 'residents/:id', element: <ResidentFormPage /> },
+          {
+            element: <RequireAuth roles={['brgy_admin', 'brgy_staff']} />,
+            children: [{ path: 'residents/new', element: <ResidentFormPage key="new" /> }],
+          },
           {
             element: <RequireAuth roles={['brgy_admin']} />,
             children: [

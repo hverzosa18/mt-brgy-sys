@@ -36,7 +36,7 @@ export function brgyNav(role) {
     {
       label: 'Records',
       items: [
-        { label: 'Residents', icon: Users, soon: 'Phase 3' },
+        { to: '/brgy/residents', label: 'Residents', icon: Users },
         { label: 'Households', icon: Home, soon: 'Phase 4' },
         { label: 'Eligibility', icon: BadgeCheck, soon: 'Phase 5' },
         { label: 'Reports', icon: FileText, soon: 'Phase 6' },

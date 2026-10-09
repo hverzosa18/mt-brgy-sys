@@ -35,6 +35,13 @@ export function errorHandler(err, req, res, _next) {
     }
   }
 
+  if (err?.name === 'MulterError') {
+    const tooLarge = err.code === 'LIMIT_FILE_SIZE';
+    return res.status(tooLarge ? 413 : 400).json({
+      message: tooLarge ? 'File is too large (max 5 MB)' : `Upload error: ${err.message}`,
+    });
+  }
+
   if (err?.type === 'entity.parse.failed') {
     return res.status(400).json({ message: 'Malformed JSON body' });
   }

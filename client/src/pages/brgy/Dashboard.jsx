@@ -1,6 +1,6 @@
 import { ROLE_LABELS } from '@brgy/shared';
 import { useQuery } from '@tanstack/react-query';
-import { BadgeCheck, Accessibility, HeartHandshake, Home, MapPin, Pencil, Phone, UserCog, Users } from 'lucide-react';
+import { Accessibility, BadgeCheck, FileText, HeartHandshake, Home, MapPin, Pencil, Phone, UserCog, Users } from 'lucide-react';
 import { useState } from 'react';
 import { statsApi } from '@/api/endpoints';
 import { BarangayFormDialog } from '@/components/forms/BarangayFormDialog';
@@ -15,9 +15,9 @@ import { useAuth } from '@/context/AuthContext';
 import { formatNumber } from '@/lib/utils';
 
 const upcoming = [
-  { icon: Users, title: 'Residents', phase: 'Phase 3', text: 'Resident profiles, photos, IDs, search and sector filters.' },
   { icon: Home, title: 'Households', phase: 'Phase 4', text: 'Household records, dwelling info, and linked members.' },
-  { icon: BadgeCheck, title: 'Eligibility', phase: 'Phase 5', text: 'Senior auto-tagging, PWD and Solo Parent records.' },
+  { icon: BadgeCheck, title: 'Eligibility', phase: 'Phase 5', text: 'Sector ID numbers, expiry dates, documents, nightly senior re-tagging.' },
+  { icon: FileText, title: 'Reports', phase: 'Phase 6', text: 'Printable certificates and CSV exports.' },
 ];
 
 export default function BrgyDashboard() {
@@ -36,11 +36,11 @@ export default function BrgyDashboard() {
 
       {/* Spec §8: residents, households, seniors, PWD, solo parents */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <StatCard label="Residents" value={data?.residents} icon={Users} loading={isLoading} hint="Available in Phase 3" />
+        <StatCard label="Residents" value={data?.residents} icon={Users} loading={isLoading} hint="Active profiles" accent />
         <StatCard label="Households" value={data?.households} icon={Home} loading={isLoading} hint="Available in Phase 4" />
-        <StatCard label="Seniors" value={data?.sectors?.senior} icon={HeartHandshake} loading={isLoading} hint="Phase 5" />
-        <StatCard label="PWD" value={data?.sectors?.pwd} icon={Accessibility} loading={isLoading} hint="Phase 5" />
-        <StatCard label="Staff accounts" value={data?.users.total} icon={UserCog} loading={isLoading} accent />
+        <StatCard label="Seniors" value={data && (data.sectors?.senior ?? 0)} icon={HeartHandshake} loading={isLoading} hint="Age 60+, auto-tagged" />
+        <StatCard label="PWD" value={data && (data.sectors?.pwd ?? 0)} icon={Accessibility} loading={isLoading} />
+        <StatCard label="Solo parents" value={data && (data.sectors?.solo_parent ?? 0)} icon={UserCog} loading={isLoading} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">

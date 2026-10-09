@@ -1,6 +1,6 @@
-// Barangay Information System — Phases 1–2 (Foundation, Audit)
-// Geography (Province → City → Barangay), Users, refresh-token sessions, audit + login logs.
-// Later phases add residents, households, and eligibility.
+// Barangay Information System — Phases 1–3 (Foundation, Audit, Residents)
+// Geography (Province → City → Barangay), Users, sessions, audit + login logs, residents.
+// Later phases add households and eligibility.
 
 generator client {
   provider = "prisma-client-js"
@@ -28,6 +28,20 @@ enum RecordStatus {
 enum CityType {
   city
   municipality
+}
+
+enum ResidentStatus {
+  active
+  deceased
+  transferred
+}
+
+enum Sector {
+  senior
+  pwd
+  solo_parent
+  four_ps
+  ip
 }
 
 // Spec §5.1, plus `province` and `city` so geography edits are attributed precisely.
@@ -96,6 +110,7 @@ model Barangay {
   contact   String?
   status    RecordStatus @default(active)
   users     User[]
+  residents Resident[]
   createdAt DateTime     @default(now()) @map("created_at")
   updatedAt DateTime     @updatedAt @map("updated_at")
 
@@ -142,6 +157,49 @@ model RefreshToken {
 
   @@index([userId])
   @@map("refresh_tokens")
+}
+
+// ─── Residents (Phase 3) ───────────────────────────────────────────────
+// householdId is a plain column for now; Phase 4 adds the Household model and its FK.
+// `sectors` is a denormalized copy for fast filtering (spec §10.1); Phase 5 makes the
+// eligibilities table its source of truth.
+
+model Resident {
+  id                 String         @id @default(uuid()) @db.Uuid
+  barangayId         String         @map("barangay_id") @db.Uuid
+  barangay           Barangay       @relation(fields: [barangayId], references: [id], onDelete: Restrict)
+  householdId        String?        @map("household_id") @db.Uuid
+  firstName          String         @map("first_name")
+  middleName         String?        @map("middle_name")
+  lastName           String         @map("last_name")
+  suffix             String?
+  sex                String
+  birthDate          DateTime       @map("birth_date") @db.Date
+  birthPlace         String?        @map("birth_place")
+  civilStatus        String?        @map("civil_status")
+  contact            String?
+  email              String?
+  occupation         String?
+  education          String?
+  relationshipToHead String?        @map("relationship_to_head") // head | spouse | child | ...
+  address            String?
+  photoUrl           String?        @map("photo_url") // storage key, served via /api/residents/:id/photo
+  validIdUrl         String?        @map("valid_id_url") // storage key, served via /api/residents/:id/valid-id
+  status             ResidentStatus @default(active)
+  profile            Json? // religion, nationality, bloodType, incomeBracket, employmentStatus, isRegisteredVoter, precinctNo
+  sectors            Sector[]       @default([])
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
+  deletedAt          DateTime?      @map("deleted_at")
+
+  // Spec §5.8
+  @@index([barangayId, lastName])
+  @@index([barangayId, birthDate])
+  @@index([householdId])
+  @@index([sectors], type: Gin)
+  @@index([firstName(ops: raw("gin_trgm_ops"))], type: Gin, map: "residents_first_name_trgm_idx")
+  @@index([lastName(ops: raw("gin_trgm_ops"))], type: Gin, map: "residents_last_name_trgm_idx")
+  @@map("residents")
 }
 
 // ─── Audit (Phase 2) ───────────────────────────────────────────────────

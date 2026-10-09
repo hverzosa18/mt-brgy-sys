@@ -9,13 +9,15 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn, describeUserAgent, formatDateTime } from '@/lib/utils';
 
-const humanize = (key) =>
-  key === '_meta'
-    ? 'Notes'
-    : key
-        .replace(/Id$/, ' ID')
-        .replace(/([a-z])([A-Z])/g, '$1 $2')
-        .replace(/^./, (c) => c.toUpperCase());
+const humanize = (key) => {
+  if (key === '_meta') return 'Notes';
+  const last = key.includes('.') ? key.slice(key.lastIndexOf('.') + 1) : key; // profile.bloodType → bloodType
+  return last
+    .replace(/Url$/, '')
+    .replace(/Id$/, ' ID')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/^./, (c) => c.toUpperCase());
+};
 
 const show = (v) => {
   if (v === undefined) return null;
@@ -29,7 +31,7 @@ const show = (v) => {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // Bookkeeping fields that change on every write and only add noise.
-const NOISE = new Set(['updatedAt']);
+const NOISE = new Set(['updatedAt', 'age', 'fullName', 'hasPhoto', 'hasValidId']);
 
 function DiffTable({ oldValues, newValues, showUnchanged }) {
   const rows = useMemo(() => {

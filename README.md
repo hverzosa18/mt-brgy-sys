@@ -1,7 +1,7 @@
 # Barangay Information System
 
 Multi-barangay records platform on the PERN stack (PostgreSQL · Express · React · Node.js).
-This repository currently implements **Phase 1 — Foundation** of the implementation plan.
+This repository implements **Phase 1 — Foundation** and **Phase 2 — Audit System** of the implementation plan.
 
 | Layer | Choice |
 | --- | --- |
@@ -41,6 +41,7 @@ docker compose logs -f server                         # API logs
 docker compose exec server npm run db:migrate -- --name add_something   # new migration
 docker compose down -v                                # stop and wipe the database
 docker compose up --build -V                          # rebuild after changing package.json
+docker compose restart server                         # re-run migrations + prisma generate after pulling a schema change
 ```
 
 ## Running without Docker
@@ -65,7 +66,8 @@ mt-brgy-sys/
 ├─ server/
 │  ├─ prisma/
 │  │  ├─ schema.prisma       # Phase 1 data model
-│  │  ├─ migrations/         # 20261009000000_init
+│  │  ├─ migrations/         # 20261009000000_init, 20261009010000_audit
+│  │  ├─ sql/app_user.sql    # optional restricted DB role for production
 │  │  ├─ data/psgc.json      # PSGC import (Apache-2.0, isaacdarcilla/philippine-addresses)
 │  │  └─ seed.js
 │  ├─ server.js
@@ -73,8 +75,8 @@ mt-brgy-sys/
 │     ├─ app.js
 │     ├─ config/             # env validation, constants
 │     ├─ db/                 # Prisma client
-│     ├─ middlewares/        # auth, authorize, tenantScope, validate, rateLimit, error
-│     ├─ services/           # auth, token, geo, user, stats
+│     ├─ middlewares/        # auth, authorize, tenantScope, audit, validate, rateLimit, error
+│     ├─ services/           # auth, token, geo, user, stats, audit
 │     ├─ controllers/
 │     ├─ routes/
 │     └─ validators/         # re-exports @brgy/shared
@@ -110,6 +112,35 @@ mt-brgy-sys/
 - Super admin: dashboard, barangays list + detail (with assigned users), provinces & cities (tabs), users.
 - Barangay: dashboard (profile + upcoming modules), staff accounts (barangay admin only).
 
+## Phase 2 scope — Audit System
+
+**Database**
+- `audit_logs` and `login_logs` tables (spec §5.7) with the §5.8 indexes. No foreign keys on purpose:
+  log rows must outlive the records they describe and never be touched by cascades.
+- **Append-only, enforced three ways:** BEFORE UPDATE/DELETE/TRUNCATE triggers that raise for every role
+  (including the table owner), `REVOKE UPDATE, DELETE, TRUNCATE` from `PUBLIC` / `app_user`, and a Prisma
+  client extension that refuses update/delete calls on the log models.
+- `prisma/sql/app_user.sql` — optional script to run the API as a restricted role in production.
+
+**Server**
+- `audit()` middleware (spec §6.3) on every create/update/delete of provinces, cities, barangays and users.
+  It writes after a successful response; `newValues` is the sanitized record the API returned (never
+  `req.body`, so passwords can't leak) and `oldValues` is the record loaded before the change. Password
+  resets and lock clears are noted in `_meta` instead of logging secrets.
+- Login logging (spec §6.4): every `/auth/login` attempt — success, unknown email, wrong password,
+  locked, inactive account/barangay, rate-limited — with IP and user agent. Logouts go to `audit_logs`.
+- `GET /api/audit-logs` (module, action, user, barangay, from, to, search, page), `/audit-logs/login`,
+  `/audit-logs/users`, `/audit-logs/activity` (both tables merged chronologically in SQL), `/audit-logs/:id`.
+
+**Client**
+- `/admin/audit-trail` — tabs **Login · Admin Panel Logs · User Management Logs · All Activity**, filter bar
+  (date range, module, action, user, barangay, search), and **View changes**: a field-by-field before/after
+  comparison plus raw side-by-side JSON.
+- `/brgy/activity` — the same view for barangay admins, limited to their barangay.
+
+> Note: the spec's `AuditModule` enum gained `province` and `city`, so geography edits are labelled
+> precisely; the Admin Panel tab shows province, city and barangay entries.
+
 ### Access matrix
 
 | Endpoint | super_admin | brgy_admin | brgy_staff | viewer |
@@ -120,10 +151,10 @@ mt-brgy-sys/
 | Barangays — update | all fields | own: address, contact | | |
 | Barangays — create / delete | ✓ | | | |
 | Users | all | own barangay, barangay roles only | | |
+| Audit & login logs | all | own barangay | | |
 
 ## Next phases
 
-2. Audit system — `audit_logs` / `login_logs`, append-only grants + trigger, audit middleware, Audit Trail UI
 3. Residents · 4. Households · 5. Eligibility · 6. Reports & polish
 
 ## Notes

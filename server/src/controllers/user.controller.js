@@ -14,12 +14,19 @@ export async function create(req, res) {
 
 export async function update(req, res) {
   const input = userUpdateSchema.parse(req.body ?? {});
+  req.auditOld = await users.getUser(req.valid.params.id, req.tenant);
+  if (input.password) req.auditMeta = { passwordChanged: true };
   res.json({ data: await users.updateUser(req.valid.params.id, input, req.tenant, req.user) });
 }
 
 export async function remove(req, res) {
+  req.auditOld = await users.getUser(req.valid.params.id, req.tenant);
   await users.deleteUser(req.valid.params.id, req.tenant, req.user);
   res.status(204).end();
 }
 
-export const unlock = async (req, res) => res.json({ data: await users.unlockUser(req.valid.params.id, req.tenant) });
+export async function unlock(req, res) {
+  req.auditOld = await users.getUser(req.valid.params.id, req.tenant);
+  req.auditMeta = { loginLockCleared: true };
+  res.json({ data: await users.unlockUser(req.valid.params.id, req.tenant) });
+}

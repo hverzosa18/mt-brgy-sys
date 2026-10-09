@@ -30,3 +30,11 @@ export const usersApi = {
 export const statsApi = {
   summary: () => api.get('/stats/summary').then((r) => r.data.data),
 };
+
+export const auditApi = {
+  list: (params) => api.get('/audit-logs', { params: clean(params) }).then((r) => r.data),
+  get: (id) => api.get(`/audit-logs/${id}`).then((r) => r.data.data),
+  login: (params) => api.get('/audit-logs/login', { params: clean(params) }).then((r) => r.data),
+  users: (params) => api.get('/audit-logs/users', { params: clean(params) }).then((r) => r.data),
+  activity: (params) => api.get('/audit-logs/activity', { params: clean(params) }).then((r) => r.data),
+};

@@ -22,7 +22,7 @@ export const adminNav = [
       { to: '/admin/barangays', label: 'Barangays', icon: Building2 },
       { to: '/admin/locations', label: 'Provinces & Cities', icon: MapPinned },
       { to: '/admin/users', label: 'Users', icon: UserCog },
-      { label: 'Audit Trail', icon: ScrollText, soon: 'Phase 2' },
+      { to: '/admin/audit-trail', label: 'Audit Trail', icon: ScrollText },
     ],
   },
 ];
@@ -43,7 +43,15 @@ export function brgyNav(role) {
       ],
     },
     ...(role === 'brgy_admin'
-      ? [{ label: 'Barangay', items: [{ to: '/brgy/users', label: 'Staff accounts', icon: UserCog }] }]
+      ? [
+          {
+            label: 'Barangay',
+            items: [
+              { to: '/brgy/users', label: 'Staff accounts', icon: UserCog },
+              { to: '/brgy/activity', label: 'Activity log', icon: ScrollText },
+            ],
+          },
+        ]
       : []),
   ];
 }

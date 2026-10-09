@@ -3,6 +3,7 @@ import * as stats from '../controllers/stats.controller.js';
 import { prisma } from '../db/prisma.js';
 import { authenticate } from '../middlewares/auth.js';
 import { tenantScope } from '../middlewares/tenant.js';
+import auditRoutes from './audit.routes.js';
 import authRoutes from './auth.routes.js';
 import { barangayRouter, cityRouter, provinceRouter } from './geo.routes.js';
 import userRoutes from './user.routes.js';
@@ -19,6 +20,7 @@ router.use('/provinces', provinceRouter);
 router.use('/cities', cityRouter);
 router.use('/barangays', barangayRouter);
 router.use('/users', userRoutes);
+router.use('/audit-logs', auditRoutes);
 router.get('/stats/summary', authenticate, tenantScope, stats.summary);
 
 export default router;

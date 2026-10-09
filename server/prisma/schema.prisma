@@ -1,6 +1,6 @@
-// Barangay Information System — Phase 1 (Foundation)
-// Geography (Province → City → Barangay), Users, and refresh-token sessions.
-// Later phases add residents, households, eligibility, and audit tables.
+// Barangay Information System — Phases 1–2 (Foundation, Audit)
+// Geography (Province → City → Barangay), Users, refresh-token sessions, audit + login logs.
+// Later phases add residents, households, and eligibility.
 
 generator client {
   provider = "prisma-client-js"
@@ -28,6 +28,33 @@ enum RecordStatus {
 enum CityType {
   city
   municipality
+}
+
+// Spec §5.1, plus `province` and `city` so geography edits are attributed precisely.
+enum AuditModule {
+  province
+  city
+  barangay
+  user
+  resident
+  household
+  eligibility
+  auth
+}
+
+enum AuditAction {
+  create
+  update
+  delete
+  login
+  logout
+  login_failed
+  export
+}
+
+enum LoginStatus {
+  success
+  failed
 }
 
 // ─── Geography ─────────────────────────────────────────────────────────
@@ -115,6 +142,48 @@ model RefreshToken {
 
   @@index([userId])
   @@map("refresh_tokens")
+}
+
+// ─── Audit (Phase 2) ───────────────────────────────────────────────────
+// Append-only: the migration installs triggers that reject UPDATE/DELETE/TRUNCATE,
+// and src/db/prisma.js blocks those operations in the client as well.
+// No foreign keys on purpose — log rows must outlive (and never cascade from) the records they describe.
+
+model AuditLog {
+  id         BigInt      @id @default(autoincrement())
+  barangayId String?     @map("barangay_id") @db.Uuid
+  userId     String?     @map("user_id") @db.Uuid
+  module     AuditModule
+  action     AuditAction
+  recordId   String?     @map("record_id") @db.Uuid
+  oldValues  Json?       @map("old_values")
+  newValues  Json?       @map("new_values")
+  ipAddress  String?     @map("ip_address")
+  userAgent  String?     @map("user_agent")
+  createdAt  DateTime    @default(now()) @map("created_at")
+
+  @@index([barangayId, createdAt(sort: Desc)])
+  @@index([module, action])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("audit_logs")
+}
+
+model LoginLog {
+  id         BigInt      @id @default(autoincrement())
+  userId     String?     @map("user_id") @db.Uuid
+  email      String
+  barangayId String?     @map("barangay_id") @db.Uuid
+  status     LoginStatus
+  reason     String?
+  ipAddress  String?     @map("ip_address")
+  userAgent  String?     @map("user_agent")
+  createdAt  DateTime    @default(now()) @map("created_at")
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([email, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("login_logs")
 }
 
 // Optional — for dynamic permissions (spec §5.3)

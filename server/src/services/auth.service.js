@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
 import { forbidden, unauthorized } from '../utils/httpError.js';
+import { writeAuditLog, writeLoginLog } from './audit.service.js';
 import {
   findValidRefreshToken,
   issueRefreshToken,
@@ -43,7 +44,7 @@ function assertCanSignIn(user) {
 
 /**
  * Validates credentials and applies account lockout (spec §12.7).
- * Phase 2 will record every attempt here in login_logs.
+ * Every attempt — success or failure, with the reason — is written to login_logs (spec §6.4).
  */
 export async function login({ email, password }, meta) {
   const user = await prisma.user.findFirst({
@@ -51,14 +52,19 @@ export async function login({ email, password }, meta) {
     select: { ...publicUserSelect, password: true, failedLoginAttempts: true, lockedUntil: true },
   });
 
+  const fail = async (reason, error) => {
+    await writeLoginLog({ email, userId: user?.id, barangayId: user?.barangayId, status: 'failed', reason, ...meta });
+    throw error;
+  };
+
   if (!user) {
     await bcrypt.compare(password, DUMMY_HASH);
-    throw unauthorized('Invalid email or password');
+    return fail('unknown_email', unauthorized('Invalid email or password'));
   }
 
   if (user.lockedUntil && user.lockedUntil > new Date()) {
     const mins = Math.ceil((user.lockedUntil - Date.now()) / 60000);
-    throw forbidden(`Account locked due to repeated failed logins. Try again in ${mins} minute(s).`);
+    return fail('account_locked', forbidden(`Account locked due to repeated failed logins. Try again in ${mins} minute(s).`));
   }
 
   const ok = await bcrypt.compare(password, user.password);
@@ -72,14 +78,19 @@ export async function login({ email, password }, meta) {
         lockedUntil: lock ? new Date(Date.now() + env.LOGIN_LOCK_MINUTES * 60000) : null,
       },
     });
-    throw unauthorized(
-      lock
-        ? `Too many failed attempts. Account locked for ${env.LOGIN_LOCK_MINUTES} minutes.`
-        : 'Invalid email or password'
+    return fail(
+      lock ? 'wrong_password_locked' : 'wrong_password',
+      unauthorized(
+        lock ? `Too many failed attempts. Account locked for ${env.LOGIN_LOCK_MINUTES} minutes.` : 'Invalid email or password'
+      )
     );
   }
 
-  assertCanSignIn(user);
+  try {
+    assertCanSignIn(user);
+  } catch (err) {
+    return fail(signInBlockReason(user), err);
+  }
 
   const updated = await prisma.user.update({
     where: { id: user.id },
@@ -89,7 +100,14 @@ export async function login({ email, password }, meta) {
 
   const accessToken = signAccessToken(updated);
   const refresh = await issueRefreshToken(updated.id, meta);
+  await writeLoginLog({ email, userId: updated.id, barangayId: updated.barangayId, status: 'success', ...meta });
   return { user: updated, accessToken, refresh };
+}
+
+function signInBlockReason(user) {
+  if (user.status !== 'active') return 'account_inactive';
+  if (!user.barangay) return 'no_barangay';
+  return 'barangay_inactive';
 }
 
 /** Rotates the refresh token: the old one is revoked and a new pair is issued. */
@@ -108,8 +126,15 @@ export async function refresh(rawToken, meta) {
   return { user, accessToken, refresh: next };
 }
 
-export async function logout(rawToken) {
-  if (rawToken) await revokeRefreshToken(rawToken);
+/** Revokes the refresh token and records a logout audit entry. */
+export async function logout(rawToken, meta) {
+  if (!rawToken) return;
+  const row = await findValidRefreshToken(rawToken);
+  await revokeRefreshToken(rawToken);
+  if (row) {
+    const user = await prisma.user.findUnique({ where: { id: row.userId }, select: { id: true, barangayId: true } });
+    await writeAuditLog({ module: 'auth', action: 'logout', userId: user?.id, barangayId: user?.barangayId, recordId: user?.id, ...meta });
+  }
 }
 
 export async function me(userId) {

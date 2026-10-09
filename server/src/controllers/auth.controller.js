@@ -32,7 +32,7 @@ export async function refresh(req, res) {
 }
 
 export async function logout(req, res) {
-  await authService.logout(req.cookies?.[REFRESH_COOKIE]);
+  await authService.logout(req.cookies?.[REFRESH_COOKIE], clientMeta(req));
   res.clearCookie(REFRESH_COOKIE, cookieOptions());
   res.status(204).end();
 }

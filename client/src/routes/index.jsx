@@ -2,12 +2,14 @@ import { createBrowserRouter } from 'react-router';
 import { useAuth } from '@/context/AuthContext';
 import { AppShell } from '@/layouts/AppShell';
 import { adminNav, brgyNav } from '@/layouts/navigation';
+import AdminAuditTrail from '@/pages/admin/AuditTrail';
 import AdminBarangayDetail from '@/pages/admin/BarangayDetail';
 import AdminBarangays from '@/pages/admin/Barangays';
 import AdminDashboard from '@/pages/admin/Dashboard';
 import AdminLocations from '@/pages/admin/Locations';
 import AdminUsers from '@/pages/admin/Users';
 import Login from '@/pages/auth/Login';
+import BrgyActivity from '@/pages/brgy/Activity';
 import BrgyDashboard from '@/pages/brgy/Dashboard';
 import BrgyUsers from '@/pages/brgy/Users';
 import NotFound from '@/pages/NotFound';
@@ -37,6 +39,7 @@ export const router = createBrowserRouter([
           { path: 'barangays/:id', element: <AdminBarangayDetail /> },
           { path: 'locations', element: <AdminLocations /> },
           { path: 'users', element: <AdminUsers /> },
+          { path: 'audit-trail', element: <AdminAuditTrail /> },
         ],
       },
     ],
@@ -52,7 +55,10 @@ export const router = createBrowserRouter([
           { path: 'dashboard', element: <BrgyDashboard /> },
           {
             element: <RequireAuth roles={['brgy_admin']} />,
-            children: [{ path: 'users', element: <BrgyUsers /> }],
+            children: [
+              { path: 'users', element: <BrgyUsers /> },
+              { path: 'activity', element: <BrgyActivity /> },
+            ],
           },
         ],
       },

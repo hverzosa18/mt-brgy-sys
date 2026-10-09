@@ -1,4 +1,4 @@
-import { RESIDENT_STATUS_LABELS, RESIDENT_STATUSES, SECTORS, SEX_LABELS } from '@brgy/shared';
+import { RESIDENT_STATUS_LABELS, RESIDENT_STATUSES, SEX_LABELS } from '@brgy/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Eye, MoreHorizontal, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { useState } from 'react';
@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router';
 import { residentsApi, statsApi } from '@/api/endpoints';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
+import { ExportButton } from '@/components/ExportButton';
 import { PageHeader } from '@/components/PageHeader';
 import { Pagination } from '@/components/Pagination';
 import { ResidentStatusBadge, SECTOR_SHORT, SectorBadges } from '@/components/residents/badges';
@@ -24,6 +25,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuth } from '@/context/AuthContext';
+import { useEligibilityTypes } from '@/hooks/useEligibilityTypes';
 import { useListParams } from '@/hooks/useListParams';
 import { useSaveMutation } from '@/hooks/useSaveMutation';
 import { useSearchBox } from '@/hooks/useSearchBox';
@@ -46,6 +48,7 @@ export default function BrgyResidents() {
   const [params, setParams] = useListParams();
   const search = useSearchBox(params.search, (v) => setParams({ search: v }));
   const [deleting, setDeleting] = useState(null);
+  const { types: sectorTypes } = useEligibilityTypes();
 
   const ageGroup = AGE_GROUPS[params.age] ?? AGE_GROUPS.all;
   const query = {
@@ -87,11 +90,14 @@ export default function BrgyResidents() {
         }
         actions={
           canWrite && (
-            <Button asChild>
-              <Link to="/brgy/residents/new">
-                <Plus /> New resident
-              </Link>
-            </Button>
+            <>
+              <ExportButton dataset="residents" params={query} />
+              <Button asChild>
+                <Link to="/brgy/residents/new">
+                  <Plus /> New resident
+                </Link>
+              </Button>
+            </>
           )
         }
       />
@@ -108,7 +114,7 @@ export default function BrgyResidents() {
         >
           All residents
         </button>
-        {SECTORS.map((s) => (
+        {sectorTypes.map(({ code: s, label }) => (
           <button
             key={s}
             type="button"
@@ -119,7 +125,7 @@ export default function BrgyResidents() {
               activeSector === s ? 'bg-primary text-primary-foreground border-primary' : 'hover:bg-muted'
             )}
           >
-            {SECTOR_SHORT[s]}
+            {SECTOR_SHORT[s] ?? label}
             {stats?.sectors && (
               <span className={cn('tabular text-xs', activeSector === s ? 'opacity-80' : 'text-muted-foreground')}>
                 {formatNumber(stats.sectors[s] ?? 0)}

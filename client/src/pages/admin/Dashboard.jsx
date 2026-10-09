@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Building2, CheckCircle2, Map as MapIcon, MapPinned, UserCog } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { statsApi } from '@/api/endpoints';
+import { AgeSexPyramid, RankedBars, RegistrationsLine } from '@/components/charts/charts';
 import { EmptyState } from '@/components/EmptyState';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
@@ -15,6 +16,7 @@ import { formatNumber } from '@/lib/utils';
 export default function AdminDashboard() {
   const navigate = useNavigate();
   const { data, isLoading } = useQuery({ queryKey: ['stats', 'summary'], queryFn: statsApi.summary });
+  const { data: charts, isLoading: chartsLoading } = useQuery({ queryKey: ['stats', 'charts'], queryFn: statsApi.charts });
 
   const roles = ['brgy_admin', 'brgy_staff', 'viewer', 'super_admin'];
   const maxRole = Math.max(1, ...roles.map((r) => data?.users.byRole[r] ?? 0));
@@ -135,6 +137,27 @@ export default function AdminDashboard() {
             })}
           </CardContent>
         </Card>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <RankedBars
+          title="Residents by barangay"
+          description="Top 10 barangays by active residents."
+          data={charts?.topBarangays}
+          categoryKey="barangay"
+          categoryLabel="Barangay"
+          loading={chartsLoading}
+        />
+        <RegistrationsLine data={charts?.registrations} loading={chartsLoading} description="Residents added per month across all barangays." />
+        <AgeSexPyramid data={charts?.ageSex} loading={chartsLoading} />
+        <RankedBars
+          title="Residents by sector"
+          description="Platform-wide, active residents."
+          data={charts?.sectors}
+          categoryKey="label"
+          categoryLabel="Sector"
+          loading={chartsLoading}
+        />
       </div>
     </div>
   );

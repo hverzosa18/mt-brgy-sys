@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useSaveMutation } from '@/hooks/useSaveMutation';
 
-const empty = { cityId: '', name: '', code: '', address: '', contact: '', status: 'active' };
+const empty = { cityId: '', name: '', code: '', address: '', contact: '', punongBarangay: '', secretary: '', status: 'active' };
 
 /**
  * @param limited  barangay-admin mode: only address and contact are editable.
@@ -34,6 +34,8 @@ export function BarangayFormDialog({ open, onOpenChange, barangay, limited = fal
             code: barangay.code,
             address: barangay.address ?? '',
             contact: barangay.contact ?? '',
+            punongBarangay: barangay.punongBarangay ?? '',
+            secretary: barangay.secretary ?? '',
             status: barangay.status,
           }
         : empty
@@ -49,7 +51,9 @@ export function BarangayFormDialog({ open, onOpenChange, barangay, limited = fal
   });
 
   const onSubmit = (values) => {
-    const body = limited ? { address: values.address, contact: values.contact } : values;
+    const body = limited
+      ? { address: values.address, contact: values.contact, punongBarangay: values.punongBarangay, secretary: values.secretary }
+      : values;
     save.mutate(body);
   };
 
@@ -57,10 +61,10 @@ export function BarangayFormDialog({ open, onOpenChange, barangay, limited = fal
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{isEdit ? (limited ? 'Edit contact details' : 'Edit barangay') : 'New barangay'}</DialogTitle>
+          <DialogTitle>{isEdit ? (limited ? 'Edit barangay profile' : 'Edit barangay') : 'New barangay'}</DialogTitle>
           <DialogDescription>
             {limited
-              ? 'Update the office address and contact number shown on records.'
+              ? 'Office details and the officials printed on certificates.'
               : 'Barangays are normally imported from PSGC. Add one manually only if it is missing.'}
           </DialogDescription>
         </DialogHeader>
@@ -135,6 +139,32 @@ export function BarangayFormDialog({ open, onOpenChange, barangay, limited = fal
                   <FormLabel>Contact number</FormLabel>
                   <FormControl>
                     <Input placeholder="0917 123 4567" {...field} value={field.value ?? ''} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="punongBarangay"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Punong Barangay</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Hon. Juan Dela Cruz" {...field} value={field.value ?? ''} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="secretary"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Barangay Secretary</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Optional" {...field} value={field.value ?? ''} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

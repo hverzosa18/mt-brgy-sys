@@ -1,20 +1,14 @@
-import { ageFrom, PHOTO_MIME_TYPES, SENIOR_AGE, VALID_ID_MIME_TYPES } from '@brgy/shared';
+import { ageFrom, PHOTO_MIME_TYPES, VALID_ID_MIME_TYPES } from '@brgy/shared';
 import { prisma } from '../db/prisma.js';
 import { HttpError, forbidden, notFound } from '../utils/httpError.js';
 import { paginated, toSkipTake } from '../utils/pagination.js';
+import { applyAutoRules } from './eligibility.service.js';
 import { fileInfo, removeUpload, saveUpload } from './storage.service.js';
 
 // ─── Helpers ────────────────────────────────────────────────────────────
 
 const toDate = (iso) => new Date(`${iso}T00:00:00.000Z`); // @db.Date — store the calendar day as UTC midnight
 const dateOnly = (d) => (d ? d.toISOString().slice(0, 10) : null);
-
-/** Senior tag is derived from age (spec §10.1); other sectors are kept as entered. */
-export function computeSectors(manual, birthDateISO) {
-  const set = new Set((manual ?? []).filter((s) => s !== 'senior'));
-  if (ageFrom(birthDateISO) >= SENIOR_AGE) set.add('senior');
-  return [...set];
-}
 
 /** API shape: adds age / fullName and exposes dates as YYYY-MM-DD. */
 export function toResident(row) {
@@ -89,7 +83,8 @@ const ORDER = {
   age: [{ birthDate: 'asc' }, { lastName: 'asc' }, { id: 'asc' }],
 };
 
-export async function listResidents(q, tenant) {
+/** Where-clause shared by the list and the CSV export. */
+export function residentWhere(q, tenant) {
   const filters = [
     q.sector ? { sectors: { hasSome: q.sector } } : {},
     q.status && q.status !== 'all' ? { status: q.status } : {},
@@ -100,7 +95,11 @@ export async function listResidents(q, tenant) {
     ageRange(q.ageMin, q.ageMax),
     ...(q.search ? nameSearch(q.search) : []),
   ];
-  const where = scoped(tenant, { AND: filters });
+  return scoped(tenant, { AND: filters });
+}
+
+export async function listResidents(q, tenant) {
+  const where = residentWhere(q, tenant);
   const [rows, total] = await prisma.$transaction([
     prisma.resident.findMany({ where, select: listSelect, orderBy: ORDER[q.sort], ...toSkipTake(q) }),
     prisma.resident.count({ where }),
@@ -149,22 +148,20 @@ export async function createResident(input, tenant, { allowDuplicate = false } =
   if (!tenant.barangayId) throw forbidden('Residents are registered by barangay accounts');
   if (!allowDuplicate) await assertNotDuplicate({ ...input, barangayId: tenant.barangayId });
 
-  const row = await prisma.resident.create({
-    data: {
-      ...input,
-      barangayId: tenant.barangayId,
-      birthDate: toDate(input.birthDate),
-      sectors: computeSectors(input.sectors, input.birthDate),
-      profile: input.profile ?? {},
-    },
+  // Sectors come from eligibility records; auto rules (e.g. Senior at 60) run on every save (spec §10.1).
+  const id = await prisma.$transaction(async (tx) => {
+    const row = await tx.resident.create({
+      data: { ...input, barangayId: tenant.barangayId, birthDate: toDate(input.birthDate), profile: input.profile ?? {} },
+    });
+    await applyAutoRules(tx, row);
+    return row.id;
   });
-  return toResident(row);
+  return getResident(id, tenant);
 }
 
 export async function updateResident(id, input, tenant, { allowDuplicate = false } = {}) {
   const existing = await findRow(id, tenant);
   const birthDate = input.birthDate ?? dateOnly(existing.birthDate);
-  const manual = input.sectors ?? existing.sectors;
 
   const nameChanged = input.firstName || input.lastName || input.birthDate;
   if (nameChanged && !allowDuplicate) {
@@ -179,15 +176,17 @@ export async function updateResident(id, input, tenant, { allowDuplicate = false
     );
   }
 
-  await prisma.resident.update({
-    where: { id },
-    data: {
-      ...input,
-      ...(input.birthDate && { birthDate: toDate(input.birthDate) }),
-      // Profile is merged so a partial update doesn't wipe other socio-economic fields.
-      ...(input.profile && { profile: { ...(existing.profile ?? {}), ...input.profile } }),
-      sectors: computeSectors(manual, birthDate),
-    },
+  await prisma.$transaction(async (tx) => {
+    const row = await tx.resident.update({
+      where: { id },
+      data: {
+        ...input,
+        ...(input.birthDate && { birthDate: toDate(input.birthDate) }),
+        // Profile is merged so a partial update doesn't wipe other socio-economic fields.
+        ...(input.profile && { profile: { ...(existing.profile ?? {}), ...input.profile } }),
+      },
+    });
+    await applyAutoRules(tx, row);
   });
   return getResident(id, tenant);
 }

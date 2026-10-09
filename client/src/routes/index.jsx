@@ -6,11 +6,14 @@ import AdminAuditTrail from '@/pages/admin/AuditTrail';
 import AdminBarangayDetail from '@/pages/admin/BarangayDetail';
 import AdminBarangays from '@/pages/admin/Barangays';
 import AdminDashboard from '@/pages/admin/Dashboard';
+import AdminEligibilityTypes from '@/pages/admin/EligibilityTypes';
 import AdminLocations from '@/pages/admin/Locations';
 import AdminUsers from '@/pages/admin/Users';
 import Login from '@/pages/auth/Login';
 import BrgyActivity from '@/pages/brgy/Activity';
 import BrgyDashboard from '@/pages/brgy/Dashboard';
+import BrgyEligibility from '@/pages/brgy/Eligibility';
+import BrgyReports from '@/pages/brgy/Reports';
 import HouseholdDetail from '@/pages/brgy/HouseholdDetail';
 import BrgyHouseholds from '@/pages/brgy/Households';
 import ResidentFormPage from '@/pages/brgy/ResidentForm';
@@ -44,6 +47,7 @@ export const router = createBrowserRouter([
           { path: 'locations', element: <AdminLocations /> },
           { path: 'users', element: <AdminUsers /> },
           { path: 'audit-trail', element: <AdminAuditTrail /> },
+          { path: 'sectors', element: <AdminEligibilityTypes /> },
         ],
       },
     ],
@@ -61,6 +65,8 @@ export const router = createBrowserRouter([
           { path: 'residents/:id', element: <ResidentFormPage /> },
           { path: 'households', element: <BrgyHouseholds /> },
           { path: 'households/:id', element: <HouseholdDetail /> },
+          { path: 'eligibility', element: <BrgyEligibility /> },
+          { path: 'reports', element: <BrgyReports /> },
           {
             element: <RequireAuth roles={['brgy_admin', 'brgy_staff']} />,
             children: [{ path: 'residents/new', element: <ResidentFormPage key="new" /> }],

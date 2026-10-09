@@ -6,3 +6,5 @@ export * from './schemas/user.js';
 export * from './schemas/audit.js';
 export * from './schemas/resident.js';
 export * from './schemas/household.js';
+export * from './schemas/eligibility.js';
+export * from './schemas/certificate.js';

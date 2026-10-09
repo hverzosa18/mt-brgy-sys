@@ -1,6 +1,6 @@
-// Barangay Information System — Phases 1–4 (Foundation, Audit, Residents, Households)
-// Geography (Province → City → Barangay), Users, sessions, audit + login logs, residents, households.
-// Phase 5 adds eligibility.
+// Barangay Information System — Phases 1–6 (Foundation, Audit, Residents, Households, Eligibility, Reports)
+// Geography (Province → City → Barangay), Users, sessions, audit + login logs,
+// residents, households, sector eligibility, and issued certificates.
 
 generator client {
   provider = "prisma-client-js"
@@ -36,12 +36,10 @@ enum ResidentStatus {
   transferred
 }
 
-enum Sector {
-  senior
-  pwd
-  solo_parent
-  four_ps
-  ip
+enum EligibilityState {
+  active
+  expired
+  revoked
 }
 
 // Spec §5.1, plus `province` and `city` so geography edits are attributed precisely.
@@ -54,6 +52,8 @@ enum AuditModule {
   household
   eligibility
   auth
+  certificate
+  report
 }
 
 enum AuditAction {
@@ -106,12 +106,16 @@ model Barangay {
   city      City         @relation(fields: [cityId], references: [id], onDelete: Restrict)
   name      String
   code      String       @unique // PSGC
-  address   String?
-  contact   String?
-  status    RecordStatus @default(active)
+  address        String?
+  contact        String?
+  punongBarangay String?      @map("punong_barangay") // certificate signatory
+  secretary      String?
+  status         RecordStatus @default(active)
   users     User[]
-  residents  Resident[]
-  households Household[]
+  residents     Resident[]
+  households    Household[]
+  eligibilities Eligibility[]
+  certificates  CertificateIssuance[]
   createdAt DateTime     @default(now()) @map("created_at")
   updatedAt DateTime     @updatedAt @map("updated_at")
 
@@ -135,6 +139,7 @@ model User {
   lockedUntil         DateTime?      @map("locked_until")
   lastLoginAt         DateTime?      @map("last_login_at")
   refreshTokens       RefreshToken[]
+  certificatesIssued  CertificateIssuance[]
   createdAt           DateTime       @default(now()) @map("created_at")
   updatedAt           DateTime       @updatedAt @map("updated_at")
   deletedAt           DateTime?      @map("deleted_at")
@@ -161,8 +166,8 @@ model RefreshToken {
 }
 
 // ─── Residents (Phase 3) ───────────────────────────────────────────────
-// `sectors` is a denormalized copy for fast filtering (spec §10.1); Phase 5 makes the
-// eligibilities table its source of truth.
+// `sectors` is a denormalized copy of the resident's active/expired eligibility types, kept
+// for fast filtering (spec §10.1). The eligibilities table is the source of truth.
 
 model Resident {
   id                 String         @id @default(uuid()) @db.Uuid
@@ -189,7 +194,9 @@ model Resident {
   validIdUrl         String?        @map("valid_id_url") // storage key, served via /api/residents/:id/valid-id
   status             ResidentStatus @default(active)
   profile            Json? // religion, nationality, bloodType, incomeBracket, employmentStatus, isRegisteredVoter, precinctNo
-  sectors            Sector[]       @default([])
+  sectors            String[]       @default([]) // eligibility type codes
+  eligibilities      Eligibility[]
+  certificates       CertificateIssuance[]
   createdAt          DateTime       @default(now()) @map("created_at")
   updatedAt          DateTime       @updatedAt @map("updated_at")
   deletedAt          DateTime?      @map("deleted_at")
@@ -230,6 +237,75 @@ model Household {
   @@unique([barangayId, householdNo])
   @@index([barangayId, purok])
   @@map("households")
+}
+
+// ─── Eligibility (Phase 5) ─────────────────────────────────────────────
+
+// Configurable sector lookup (spec §5.6, §12.6): new sectors are added here, no redeploy.
+model EligibilityType {
+  code          String        @id // e.g. "pwd" — also the value stored in residents.sectors
+  label         String
+  description   String?
+  autoRule      Json?         @map("auto_rule") // { field, operator, value } e.g. { "field": "age", "operator": ">=", "value": 60 }
+  detailFields  Json?         @map("detail_fields") // [{ key, label, type: text|number|select, options? }]
+  validityYears Int?          @map("validity_years") // suggested ID validity, used to pre-fill expiry
+  isActive      Boolean       @default(true) @map("is_active")
+  sortOrder     Int           @default(0) @map("sort_order")
+  eligibilities Eligibility[]
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  @@map("eligibility_types")
+}
+
+// One record per sector per resident (spec §5.6).
+model Eligibility {
+  id              String           @id @default(uuid()) @db.Uuid
+  barangayId      String           @map("barangay_id") @db.Uuid
+  barangay        Barangay         @relation(fields: [barangayId], references: [id], onDelete: Restrict)
+  residentId      String           @map("resident_id") @db.Uuid
+  resident        Resident         @relation(fields: [residentId], references: [id], onDelete: Restrict)
+  type            String
+  eligibilityType EligibilityType  @relation(fields: [type], references: [code], onDelete: Restrict, onUpdate: Cascade)
+  idNumber        String?          @map("id_number")
+  issuedDate      DateTime?        @map("issued_date") @db.Date
+  expiryDate      DateTime?        @map("expiry_date") @db.Date
+  details         Json? // disabilityType (pwd), dependents (solo parent), pensionAmount (senior), …
+  documents       String[]         @default([]) // storage keys
+  status          EligibilityState @default(active)
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  @@unique([residentId, type])
+  @@index([barangayId, type, status])
+  @@index([expiryDate])
+  @@map("eligibilities")
+}
+
+// ─── Reports (Phase 6) ─────────────────────────────────────────────────
+// Register of issued certificates. Control numbers are sequential per barangay, type and year.
+
+model CertificateIssuance {
+  id          String    @id @default(uuid()) @db.Uuid
+  barangayId  String    @map("barangay_id") @db.Uuid
+  barangay    Barangay  @relation(fields: [barangayId], references: [id], onDelete: Restrict)
+  residentId  String    @map("resident_id") @db.Uuid
+  resident    Resident  @relation(fields: [residentId], references: [id], onDelete: Restrict)
+  type        String // barangay_clearance | residency | indigency
+  controlNo   String    @map("control_no")
+  purpose     String
+  orNumber    String?   @map("or_number")
+  amount      Decimal?  @db.Decimal(10, 2)
+  validUntil  DateTime? @map("valid_until") @db.Date
+  signatory   String? // Punong Barangay at the time of issue
+  issuedById  String?   @map("issued_by_id") @db.Uuid
+  issuedBy    User?     @relation(fields: [issuedById], references: [id], onDelete: Restrict)
+  issuedAt    DateTime  @default(now()) @map("issued_at")
+
+  @@unique([barangayId, controlNo])
+  @@index([barangayId, issuedAt(sort: Desc)])
+  @@index([residentId])
+  @@map("certificate_issuances")
 }
 
 // ─── Audit (Phase 2) ───────────────────────────────────────────────────

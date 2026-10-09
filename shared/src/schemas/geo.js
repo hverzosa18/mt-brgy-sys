@@ -38,6 +38,9 @@ export const barangayCreateSchema = z.object({
   code: psgcCode,
   address: optionalText(255),
   contact: optionalText(100),
+  /** Printed as the signatory on certificates. */
+  punongBarangay: optionalText(150),
+  secretary: optionalText(150),
   status: z.enum(RECORD_STATUS_VALUES).default('active'),
 });
 export const barangayUpdateSchema = barangayCreateSchema.partial().extend({

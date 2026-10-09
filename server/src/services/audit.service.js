@@ -98,7 +98,7 @@ async function userIdsMatching(search) {
 }
 
 /** Attach { user, barangay } summaries (no FKs on log tables, so join in code). */
-async function enrich(rows) {
+export async function enrich(rows) {
   const userIds = [...new Set(rows.map((r) => r.userId).filter(Boolean))];
   const brgyIds = [...new Set(rows.map((r) => r.barangayId).filter(Boolean))];
   const [users, barangays] = await Promise.all([
@@ -117,9 +117,10 @@ async function enrich(rows) {
   return rows.map((r) => ({ ...r, user: u.get(r.userId) ?? null, barangay: b.get(r.barangayId) ?? null }));
 }
 
-export async function listAuditLogs(q, tenant) {
+/** Where-clause shared by the list and the CSV export. */
+export async function auditWhere(q, tenant) {
   const ids = await userIdsMatching(q.search);
-  const where = {
+  return {
     AND: [
       tenant.where('barangayId'),
       range(q),
@@ -131,6 +132,10 @@ export async function listAuditLogs(q, tenant) {
       ids ? { OR: [{ userId: { in: ids } }, ...(isUuid(q.search) ? [{ recordId: q.search }] : [])] } : {},
     ],
   };
+}
+
+export async function listAuditLogs(q, tenant) {
+  const where = await auditWhere(q, tenant);
   const [data, total] = await prisma.$transaction([
     prisma.auditLog.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], ...toSkipTake(q) }),
     prisma.auditLog.count({ where }),
@@ -145,8 +150,9 @@ export async function getAuditLog(id, tenant) {
   return enriched;
 }
 
-export async function listLoginLogs(q, tenant) {
-  const where = {
+/** Where-clause shared by the list and the CSV export. */
+export function loginWhere(q, tenant) {
+  return {
     AND: [
       tenant.where('barangayId'),
       range(q),
@@ -156,6 +162,10 @@ export async function listLoginLogs(q, tenant) {
       q.search ? { email: { contains: q.search, mode: 'insensitive' } } : {},
     ],
   };
+}
+
+export async function listLoginLogs(q, tenant) {
+  const where = loginWhere(q, tenant);
   const [data, total] = await prisma.$transaction([
     prisma.loginLog.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], ...toSkipTake(q) }),
     prisma.loginLog.count({ where }),

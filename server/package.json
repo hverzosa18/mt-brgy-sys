@@ -13,7 +13,8 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "node prisma/seed.js",
     "db:reset": "prisma migrate reset",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "job:eligibility": "node scripts/run-eligibility-job.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"
@@ -31,6 +32,8 @@
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
     "multer": "^2.0.2",
+    "node-cron": "^3.0.3",
+    "pdfkit": "^0.16.0",
     "zod": "^3.25.0"
   },
   "devDependencies": {

@@ -130,7 +130,7 @@ export async function createBarangay(data) {
 }
 
 /** Barangay admins may only edit their own barangay's contact details. */
-const BRGY_ADMIN_EDITABLE = ['address', 'contact'];
+const BRGY_ADMIN_EDITABLE = ['address', 'contact', 'punongBarangay', 'secretary'];
 
 export async function updateBarangay(id, data, tenant) {
   await getBarangay(id, tenant);

@@ -22,6 +22,7 @@ export const adminNav = [
       { to: '/admin/barangays', label: 'Barangays', icon: Building2 },
       { to: '/admin/locations', label: 'Provinces & Cities', icon: MapPinned },
       { to: '/admin/users', label: 'Users', icon: UserCog },
+      { to: '/admin/sectors', label: 'Sectors', icon: BadgeCheck },
       { to: '/admin/audit-trail', label: 'Audit Trail', icon: ScrollText },
     ],
   },
@@ -38,8 +39,8 @@ export function brgyNav(role) {
       items: [
         { to: '/brgy/residents', label: 'Residents', icon: Users },
         { to: '/brgy/households', label: 'Households', icon: Home },
-        { label: 'Eligibility', icon: BadgeCheck, soon: 'Phase 5' },
-        { label: 'Reports', icon: FileText, soon: 'Phase 6' },
+        { to: '/brgy/eligibility', label: 'Eligibility', icon: BadgeCheck },
+        { to: '/brgy/reports', label: 'Reports', icon: FileText },
       ],
     },
     ...(role === 'brgy_admin'

@@ -19,6 +19,14 @@ const schema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).default(1),
   /** Where resident photos / IDs are stored; relative paths resolve from the server folder. */
   UPLOAD_DIR: z.string().default('uploads'),
+  /** Timezone for "today" (expiry checks, ages) and for scheduled jobs. */
+  JOB_TIMEZONE: z.string().default('Asia/Manila'),
+  /** Nightly eligibility job schedule (cron syntax), or "off". Default 01:15 daily. */
+  ELIGIBILITY_CRON: z.string().default('15 1 * * *'),
+  ELIGIBILITY_JOB_ON_START: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
 });
 
 const parsed = schema.safeParse(process.env);

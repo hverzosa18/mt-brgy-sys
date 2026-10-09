@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router';
 import { householdsApi, statsApi } from '@/api/endpoints';
 import { EmptyState } from '@/components/EmptyState';
 import { HouseholdFormDialog } from '@/components/households/HouseholdFormDialog';
+import { ExportButton } from '@/components/ExportButton';
 import { PageHeader } from '@/components/PageHeader';
 import { Pagination } from '@/components/Pagination';
 import { SearchInput } from '@/components/SearchInput';
@@ -59,9 +60,12 @@ export default function BrgyHouseholds() {
         }
         actions={
           canWrite && (
-            <Button onClick={() => setCreating(true)}>
-              <Plus /> New household
-            </Button>
+            <>
+              <ExportButton dataset="households" params={query} />
+              <Button onClick={() => setCreating(true)}>
+                <Plus /> New household
+              </Button>
+            </>
           )
         }
       />

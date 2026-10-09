@@ -75,3 +75,47 @@ export const householdsApi = {
   removeMember: (id, residentId) => api.delete(`/households/${id}/members/${residentId}`).then((r) => r.data.data),
   setHead: (id, residentId) => api.post(`/households/${id}/head`, { residentId }).then((r) => r.data.data),
 };
+
+export const eligibilityTypesApi = {
+  list: (params) => api.get('/eligibility-types', { params: clean(params) }).then((r) => r.data.data),
+  create: (body) => api.post('/eligibility-types', body).then((r) => r.data.data),
+  update: (code, body) => api.patch(`/eligibility-types/${code}`, body).then((r) => r.data.data),
+  runJob: () => api.post('/eligibility-types/run-job').then((r) => r.data.data),
+};
+
+export const eligibilitiesApi = {
+  list: (params) => api.get('/eligibilities', { params: clean(params) }).then((r) => r.data),
+  summary: (params) => api.get('/eligibilities/summary', { params: clean(params) }).then((r) => r.data.data),
+  get: (id) => api.get(`/eligibilities/${id}`).then((r) => r.data.data),
+  create: (body) => api.post('/eligibilities', body).then((r) => r.data.data),
+  update: (id, body) => api.patch(`/eligibilities/${id}`, body).then((r) => r.data.data),
+  remove: (id) => api.delete(`/eligibilities/${id}`),
+  uploadDocument: (id, file) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.post(`/eligibilities/${id}/documents`, form).then((r) => r.data.data);
+  },
+  removeDocument: (id, docId) => api.delete(`/eligibilities/${id}/documents/${docId}`).then((r) => r.data.data),
+  documentBlob: (id, docId) =>
+    api.get(`/eligibilities/${id}/documents/${docId}`, { responseType: 'blob' }).then((r) => r.data),
+};
+
+/** Reads the filename from Content-Disposition (falls back to `fallback`). */
+const filenameFrom = (headers, fallback) => /filename="?([^";]+)"?/i.exec(headers?.['content-disposition'] ?? '')?.[1] ?? fallback;
+
+export const certificatesApi = {
+  list: (params) => api.get('/certificates', { params: clean(params) }).then((r) => r.data),
+  get: (id) => api.get(`/certificates/${id}`).then((r) => r.data.data),
+  issue: (body) => api.post('/certificates', body).then((r) => r.data.data),
+  pdfBlob: (id) => api.get(`/certificates/${id}/pdf`, { responseType: 'blob' }).then((r) => r.data),
+};
+
+export const exportsApi = {
+  /** dataset: residents | households | eligibilities | audit-logs | login-logs */
+  download: (dataset, params) =>
+    api
+      .get(`/exports/${dataset}.csv`, { params: clean(params), responseType: 'blob', timeout: 300_000 })
+      .then((r) => ({ blob: r.data, filename: filenameFrom(r.headers, `${dataset}.csv`) })),
+};
+
+statsApi.charts = () => api.get('/stats/charts').then((r) => r.data.data);

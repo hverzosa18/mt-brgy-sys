@@ -26,7 +26,7 @@ export const PAGE_SIZE_DEFAULT = 20;
 export const PAGE_SIZE_MAX = 100;
 
 // ─── Audit (Phase 2) ──────────────────────────────────────────────────
-export const AUDIT_MODULES = ['province', 'city', 'barangay', 'user', 'resident', 'household', 'eligibility', 'auth'];
+export const AUDIT_MODULES = ['province', 'city', 'barangay', 'user', 'resident', 'household', 'eligibility', 'auth', 'certificate', 'report'];
 export const AUDIT_ACTIONS = ['create', 'update', 'delete', 'login', 'logout', 'login_failed', 'export'];
 export const LOGIN_STATUSES = ['success', 'failed'];
 
@@ -42,6 +42,8 @@ export const AUDIT_MODULE_LABELS = Object.freeze({
   household: 'Household',
   eligibility: 'Eligibility',
   auth: 'Authentication',
+  certificate: 'Certificate',
+  report: 'Report / export',
 });
 
 export const AUDIT_ACTION_LABELS = Object.freeze({
@@ -179,3 +181,51 @@ export const ELECTRICITY_LABELS = Object.freeze({
   shared: 'Shared connection',
   none: 'No electricity',
 });
+
+// ─── Eligibility (Phase 5) ────────────────────────────────────────────
+// Sector codes now come from the eligibility_types table; SECTORS / SECTOR_LABELS above are
+// the seeded defaults, used only as fallbacks before the types have loaded.
+export const ELIGIBILITY_STATES = ['active', 'expired', 'revoked'];
+export const ELIGIBILITY_STATE_LABELS = Object.freeze({ active: 'Active', expired: 'Expired', revoked: 'Revoked' });
+
+/** Records whose type still counts toward residents.sectors (expired = needs renewal, still in the sector). */
+export const SECTOR_COUNTING_STATES = ['active', 'expired'];
+
+/** Days before expiry that a record shows up as a renewal reminder. */
+export const RENEWAL_WINDOW_DAYS = 30;
+export const MAX_ELIGIBILITY_DOCUMENTS = 5;
+
+export const AUTO_RULE_FIELDS = ['age', 'sex', 'civilStatus'];
+export const AUTO_RULE_FIELD_LABELS = Object.freeze({ age: 'Age', sex: 'Sex', civilStatus: 'Civil status' });
+export const AUTO_RULE_OPERATORS = ['>=', '>', '<=', '<', '='];
+export const DETAIL_FIELD_TYPES = ['text', 'number', 'select'];
+
+// ─── Reports (Phase 6) ────────────────────────────────────────────────
+export const CERTIFICATE_TYPES = ['barangay_clearance', 'residency', 'indigency'];
+export const CERTIFICATE_LABELS = Object.freeze({
+  barangay_clearance: 'Barangay Clearance',
+  residency: 'Certificate of Residency',
+  indigency: 'Certificate of Indigency',
+});
+/** Short codes used in control numbers, e.g. CLR-2026-00042. */
+export const CERTIFICATE_PREFIX = Object.freeze({ barangay_clearance: 'CLR', residency: 'RES', indigency: 'IND' });
+/** Days a certificate stays valid (printed on the document). */
+export const CERTIFICATE_VALIDITY_DAYS = Object.freeze({ barangay_clearance: 180, residency: 180, indigency: 90 });
+export const CERTIFICATE_PURPOSES = [
+  'Employment',
+  'Local employment requirement',
+  'Business permit',
+  'Bank requirement',
+  'Scholarship application',
+  'Postal ID / government ID',
+  'Medical / hospital assistance',
+  'Burial assistance',
+  'Educational assistance',
+  'PhilHealth / SSS / Pag-IBIG requirement',
+  'Court / legal requirement',
+  'Travel requirement',
+];
+
+/** Datasets that can be downloaded as CSV. */
+export const EXPORT_DATASETS = ['residents', 'households', 'eligibilities', 'audit-logs', 'login-logs'];
+export const EXPORT_MAX_ROWS = 100_000;

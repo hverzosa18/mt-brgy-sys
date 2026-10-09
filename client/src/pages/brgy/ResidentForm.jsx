@@ -9,19 +9,17 @@ import {
   EMPLOYMENT_STATUSES,
   INCOME_BRACKETS,
   INCOME_LABELS,
-  MANUAL_SECTORS,
   RELATIONSHIP_LABELS,
   RESIDENT_STATUS_LABELS,
   RESIDENT_STATUSES,
   residentCreateSchema,
-  SECTOR_LABELS,
   SENIOR_AGE,
   SEX_LABELS,
   SEX_OPTIONS,
 } from '@brgy/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Home, Loader2, Save, Trash2, UserRound } from 'lucide-react';
+import { ArrowLeft, FileText, Home, Loader2, Save, Trash2, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Link, useBlocker, useNavigate, useParams } from 'react-router';
@@ -34,6 +32,8 @@ import { OptionSelect } from '@/components/OptionSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { ResidentStatusBadge, SectorBadges } from '@/components/residents/badges';
 import { ResidentFileCard } from '@/components/residents/ResidentFileCard';
+import { EligibilityPanel } from '@/components/eligibility/EligibilityPanel';
+import { IssueCertificateDialog } from '@/components/reports/IssueCertificateDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -60,7 +60,6 @@ const EMPTY = {
   education: '',
   address: '',
   status: 'active',
-  sectors: [],
   profile: {
     religion: '',
     nationality: 'Filipino',
@@ -76,11 +75,10 @@ const EMPTY = {
 function toFormValues(r) {
   const out = { ...EMPTY, profile: { ...EMPTY.profile } };
   for (const key of Object.keys(EMPTY)) {
-    if (key === 'profile' || key === 'sectors') continue;
+    if (key === 'profile') continue;
     out[key] = r[key] ?? '';
   }
   out.status = r.status ?? 'active';
-  out.sectors = (r.sectors ?? []).filter((s) => MANUAL_SECTORS.includes(s));
   for (const key of Object.keys(EMPTY.profile)) {
     const v = r.profile?.[key];
     out.profile[key] = key === 'isRegisteredVoter' ? (v ?? null) : (v ?? '');
@@ -148,51 +146,6 @@ function Section({ title, description, children }) {
   );
 }
 
-function SectorToggles({ value = [], onChange, age, disabled }) {
-  const toggle = (s) => onChange(value.includes(s) ? value.filter((x) => x !== s) : [...value, s]);
-  const isSenior = age != null && age >= SENIOR_AGE;
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
-        <span
-          className={cn(
-            'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm',
-            isSenior ? 'border-gold bg-gold/20 text-gold-foreground' : 'text-muted-foreground border-dashed'
-          )}
-          title="Set automatically from the birth date"
-        >
-          {isSenior && <Check className="size-3.5" />}
-          {SECTOR_LABELS.senior}
-          <span className="text-[10px] tracking-wide uppercase opacity-70">auto</span>
-        </span>
-        {MANUAL_SECTORS.map((s) => {
-          const on = value.includes(s);
-          return (
-            <button
-              key={s}
-              type="button"
-              disabled={disabled}
-              aria-pressed={on}
-              onClick={() => toggle(s)}
-              className={cn(
-                'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors disabled:opacity-60',
-                on ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted'
-              )}
-            >
-              {on && <Check className="size-3.5" />}
-              {SECTOR_LABELS[s]}
-            </button>
-          );
-        })}
-      </div>
-      <p className="text-muted-foreground text-xs">
-        Senior Citizen is tagged automatically at age {SENIOR_AGE}. ID numbers, expiry dates and documents for each sector
-        arrive with the Eligibility module (Phase 5).
-      </p>
-    </div>
-  );
-}
-
 // ─── Page ───────────────────────────────────────────────────────────────
 
 export default function ResidentFormPage() {
@@ -207,6 +160,7 @@ export default function ResidentFormPage() {
   const [pendingId, setPendingId] = useState(null);
   const [duplicate, setDuplicate] = useState(null); // { message, residentId, values }
   const [deleting, setDeleting] = useState(false);
+  const [issuing, setIssuing] = useState(false);
   const skipBlock = useRef(false);
 
   const { data: resident, isLoading, isError } = useQuery({
@@ -216,14 +170,15 @@ export default function ResidentFormPage() {
   });
 
   const form = useForm({ resolver: zodResolver(residentCreateSchema), defaultValues: EMPTY });
+  // Refetches (e.g. after an eligibility change updates sectors) must not wipe unsaved edits.
   useEffect(() => {
-    if (resident) form.reset(toFormValues(resident));
+    if (resident && !form.formState.isDirty) form.reset(toFormValues(resident));
   }, [resident, form]);
 
   const birthDate = useWatch({ control: form.control, name: 'birthDate' });
-  const manualSectors = useWatch({ control: form.control, name: 'sectors' });
   const liveAge = /^\d{4}-\d{2}-\d{2}$/.test(birthDate ?? '') ? ageFrom(birthDate) : null;
-  const liveSectors = [...(liveAge != null && liveAge >= 60 ? ['senior'] : []), ...(manualSectors ?? [])];
+  // Saved residents show their real sectors; a new one previews the automatic Senior tag.
+  const liveSectors = resident?.sectors ?? (liveAge != null && liveAge >= SENIOR_AGE ? ['senior'] : []);
 
   const isDirty = form.formState.isDirty || Boolean(pendingPhoto || pendingId);
 
@@ -342,9 +297,16 @@ export default function ResidentFormPage() {
           actions={
             !isNew &&
             canWrite && (
-              <Button variant="outline" onClick={() => setDeleting(true)}>
-                <Trash2 /> Delete
-              </Button>
+              <>
+                {resident?.status === 'active' && (
+                  <Button variant="outline" onClick={() => setIssuing(true)}>
+                    <FileText /> Issue certificate
+                  </Button>
+                )}
+                <Button variant="outline" onClick={() => setDeleting(true)}>
+                  <Trash2 /> Delete
+                </Button>
+              </>
             )
           }
         />
@@ -499,21 +461,7 @@ export default function ResidentFormPage() {
                 <TextField control={c} name="profile.precinctNo" label="Precinct no." className="sm:col-span-2 lg:col-span-1" />
               </Section>
 
-              <Card className="gap-5">
-                <CardHeader>
-                  <CardTitle>Sectors</CardTitle>
-                  <CardDescription>Used for the sector filter, dashboard counts, and later for eligibility records.</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <FormField
-                    control={c}
-                    name="sectors"
-                    render={({ field }) => (
-                      <SectorToggles value={field.value} onChange={field.onChange} age={liveAge} disabled={readOnly} />
-                    )}
-                  />
-                </CardContent>
-              </Card>
+              <EligibilityPanel residentId={resident?.id} canWrite={canWrite} />
             </fieldset>
           </div>
 
@@ -562,6 +510,10 @@ export default function ResidentFormPage() {
         loading={save.isPending}
         onConfirm={() => save.mutate({ values: duplicate.values, allowDuplicate: true })}
       />
+
+      {resident && (
+        <IssueCertificateDialog open={issuing} onOpenChange={setIssuing} residentId={resident.id} residentName={resident.fullName} />
+      )}
 
       <ConfirmDialog
         open={deleting}

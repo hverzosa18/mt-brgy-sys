@@ -9,6 +9,11 @@ export function notFoundHandler(req, res) {
 
 // eslint-disable-next-line no-unused-vars
 export function errorHandler(err, req, res, _next) {
+  // A streamed response (CSV, PDF) already started: log and cut it off rather than send JSON.
+  if (res.headersSent) {
+    console.error(err);
+    return res.end();
+  }
   if (err instanceof ZodError || err?.name === 'ZodError') {
     return res.status(400).json({
       message: 'Validation failed',

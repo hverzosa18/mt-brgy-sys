@@ -1,5 +1,8 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
+import { env } from '../config/env.js';
+import { todayISO } from '../utils/dates.js';
+import { eligibilitySummary, upcomingRenewals } from './eligibility.service.js';
 
 const LIVING = { deletedAt: null, status: 'active' };
 
@@ -66,7 +69,7 @@ export async function adminSummary() {
 
 /** Barangay dashboard: scoped to the caller's barangay. */
 export async function barangaySummary(barangayId) {
-  const [barangay, usersByRole, residents, sectors, byStatus, households, unassigned] = await Promise.all([
+  const [barangay, usersByRole, residents, sectors, byStatus, households, unassigned, renewals] = await Promise.all([
     prisma.barangay.findUnique({
       where: { id: barangayId },
       select: {
@@ -75,6 +78,8 @@ export async function barangaySummary(barangayId) {
         code: true,
         address: true,
         contact: true,
+        punongBarangay: true,
+        secretary: true,
         status: true,
         city: { select: { name: true, type: true, province: { select: { name: true, region: true } } } },
       },
@@ -85,6 +90,7 @@ export async function barangaySummary(barangayId) {
     prisma.resident.groupBy({ by: ['status'], where: { barangayId, deletedAt: null }, _count: { _all: true } }),
     prisma.household.count({ where: { barangayId, deletedAt: null } }),
     prisma.resident.count({ where: { barangayId, ...LIVING, householdId: null } }),
+    upcomingRenewals(barangayId, 5),
   ]);
   const roles = Object.fromEntries(usersByRole.map((r) => [r.role, r._count._all]));
   return {
@@ -95,5 +101,81 @@ export async function barangaySummary(barangayId) {
     households,
     residentsWithoutHousehold: unassigned,
     sectors,
+    upcomingRenewals: renewals,
+  };
+}
+
+// ─── Charts (Phase 6) ───────────────────────────────────────────────────
+
+const AGE_BUCKETS = Array.from({ length: 17 }, (_, i) => i * 5); // 0,5,…,80
+
+/** Monthly new registrations for the last 12 months, in the barangays' timezone. */
+async function monthlyRegistrations(barangayId, today, tz) {
+  const scope = barangayId ? Prisma.sql`AND r.barangay_id = ${barangayId}::uuid` : Prisma.empty;
+  const rows = await prisma.$queryRaw`
+    SELECT to_char(m, 'YYYY-MM') AS month, COUNT(r.id)::int AS n
+      FROM generate_series(date_trunc('month', ${today}::date) - interval '11 months', date_trunc('month', ${today}::date), interval '1 month') AS m
+      LEFT JOIN residents r
+             ON date_trunc('month', (r.created_at AT TIME ZONE 'UTC') AT TIME ZONE ${tz}) = m
+            AND r.deleted_at IS NULL ${scope}
+     GROUP BY m ORDER BY m`;
+  return rows.map((r) => ({ month: r.month, residents: r.n }));
+}
+
+export async function chartData(tenant) {
+  const today = todayISO();
+  const tz = env.JOB_TIMEZONE;
+  const barangayId = tenant.barangayId;
+  const scope = barangayId ? Prisma.sql`AND barangay_id = ${barangayId}::uuid` : Prisma.empty;
+
+  const [ageRows, registrations, sectorRows] = await Promise.all([
+    prisma.$queryRaw`
+      SELECT GREATEST(LEAST(floor(date_part('year', age(${today}::date, birth_date)) / 5) * 5, 80), 0)::int AS bucket,
+             sex, COUNT(*)::int AS n
+        FROM residents
+       WHERE deleted_at IS NULL AND status = 'active' AND birth_date <= ${today}::date ${scope}
+       GROUP BY 1, 2`,
+    monthlyRegistrations(barangayId, today, tz),
+    eligibilitySummary(tenant),
+  ]);
+
+  // Population pyramid: one row per 5-year band, male / female counts.
+  const ageSex = AGE_BUCKETS.map((b) => ({
+    band: b === 80 ? '80+' : `${b}–${b + 4}`,
+    male: ageRows.find((r) => r.bucket === b && r.sex === 'male')?.n ?? 0,
+    female: ageRows.find((r) => r.bucket === b && r.sex === 'female')?.n ?? 0,
+  })).reverse(); // oldest on top
+
+  const sectors = sectorRows.map((s) => ({ code: s.code, label: s.label, residents: s.total }));
+
+  if (barangayId) {
+    const purokRows = await prisma.$queryRaw`
+      SELECT CASE WHEN h.id IS NULL THEN 'Not in a household'
+                  WHEN h.purok IS NULL OR h.purok = '' THEN 'No purok'
+                  ELSE h.purok END AS purok,
+             COUNT(*)::int AS n
+        FROM residents r
+        LEFT JOIN households h ON h.id = r.household_id AND h.deleted_at IS NULL
+       WHERE r.deleted_at IS NULL AND r.status = 'active' AND r.barangay_id = ${barangayId}::uuid
+       GROUP BY 1 ORDER BY 2 DESC`;
+    // Keep the chart readable: top 10 puroks, the rest folded into "Other".
+    const top = purokRows.slice(0, 10).map((r) => ({ purok: r.purok, residents: r.n }));
+    const rest = purokRows.slice(10).reduce((sum, r) => sum + r.n, 0);
+    return { ageSex, registrations, sectors, puroks: rest ? [...top, { purok: 'Other puroks', residents: rest }] : top };
+  }
+
+  const topRows = await prisma.$queryRaw`
+    SELECT b.id, b.name, c.name AS city, COUNT(r.id)::int AS n
+      FROM residents r
+      JOIN barangays b ON b.id = r.barangay_id
+      JOIN cities c ON c.id = b.city_id
+     WHERE r.deleted_at IS NULL AND r.status = 'active'
+     GROUP BY b.id, b.name, c.name
+     ORDER BY n DESC LIMIT 10`;
+  return {
+    ageSex,
+    registrations,
+    sectors,
+    topBarangays: topRows.map((r) => ({ id: r.id, barangay: `${r.name}, ${r.city}`, residents: r.n })),
   };
 }

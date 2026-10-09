@@ -33,8 +33,10 @@
   --gold-foreground: oklch(0.32 0.07 70);
   --success: oklch(0.6 0.13 155);
 
-  --chart-1: oklch(0.45 0.08 192);
-  --chart-2: oklch(0.8 0.14 84);
+  /* Chart marks: brand teal & amber, adjusted to pass the colour-blind / contrast checks
+     against the light surface (validated with the dataviz palette validator). */
+  --chart-1: #00809a;
+  --chart-2: #c96900;
   --chart-3: oklch(0.6 0.1 160);
   --chart-4: oklch(0.55 0.12 30);
   --chart-5: oklch(0.65 0.05 230);

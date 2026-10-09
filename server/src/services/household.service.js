@@ -71,14 +71,19 @@ const ORDER = {
   members: [{ members: { _count: 'desc' } }, { householdNo: 'asc' }],
 };
 
-export async function listHouseholds(q, tenant) {
-  const where = scoped(tenant, {
+/** Where-clause shared by the list and the CSV export. */
+export function householdWhere(q, tenant) {
+  return scoped(tenant, {
     AND: [
       q.purok ? { purok: { equals: q.purok, mode: 'insensitive' } } : {},
       q.hasHead === 'true' ? { headId: { not: null } } : q.hasHead === 'false' ? { headId: null } : {},
       ...(q.search ? searchWhere(q.search) : []),
     ],
   });
+}
+
+export async function listHouseholds(q, tenant) {
+  const where = householdWhere(q, tenant);
   const [rows, total] = await prisma.$transaction([
     prisma.household.findMany({
       where,

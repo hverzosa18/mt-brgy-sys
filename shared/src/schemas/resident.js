@@ -5,10 +5,8 @@ import {
   EDUCATION_LEVELS,
   EMPLOYMENT_STATUSES,
   INCOME_BRACKETS,
-  MANUAL_SECTORS,
   RELATIONSHIPS_TO_HEAD,
   RESIDENT_STATUSES,
-  SECTORS,
   SEX_OPTIONS,
 } from '../constants.js';
 import { optionalText, paginationQuery, requiredText, uuid } from './common.js';
@@ -71,11 +69,6 @@ const residentFields = {
   address: optionalText(255),
   status: z.enum(RESIDENT_STATUSES).default('active'),
   profile: residentProfileSchema.default({}),
-  /** Only manually-assigned sectors; `senior` is computed from the birth date. */
-  sectors: z
-    .array(z.enum(SECTORS))
-    .default([])
-    .transform((list) => [...new Set(list.filter((s) => MANUAL_SECTORS.includes(s)))]),
 };
 
 export const residentCreateSchema = z.object(residentFields);
@@ -83,17 +76,16 @@ export const residentCreateSchema = z.object(residentFields);
 export const residentUpdateSchema = z
   .object(residentFields)
   .partial()
-  .extend({ status: z.enum(RESIDENT_STATUSES).optional(), profile: residentProfileSchema.optional(), sectors: residentFields.sectors.optional() });
+  .extend({ status: z.enum(RESIDENT_STATUSES).optional(), profile: residentProfileSchema.optional() });
 
-const csv = (values) =>
-  z
+export const residentListQuery = paginationQuery.extend({
+  /** Eligibility type codes (configurable), comma-separated. */
+  sector: z
     .string()
     .trim()
     .transform((s) => s.split(',').map((v) => v.trim()).filter(Boolean))
-    .pipe(z.array(z.enum(values)).min(1));
-
-export const residentListQuery = paginationQuery.extend({
-  sector: csv(SECTORS).optional(),
+    .pipe(z.array(z.string().regex(/^[a-z][a-z0-9_]{1,29}$/)).min(1))
+    .optional(),
   status: z.enum([...RESIDENT_STATUSES, 'all']).optional(),
   sex: z.enum(SEX_OPTIONS).optional(),
   ageMin: z.coerce.number().int().min(0).max(130).optional(),

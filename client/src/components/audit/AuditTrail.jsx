@@ -6,6 +6,7 @@ import { auditApi, usersApi } from '@/api/endpoints';
 import { ChangesDialog } from '@/components/audit/ChangesDialog';
 import { BarangayCombobox, EntityCombobox } from '@/components/EntityCombobox';
 import { EmptyState } from '@/components/EmptyState';
+import { ExportButton } from '@/components/ExportButton';
 import { Pagination } from '@/components/Pagination';
 import { SearchInput } from '@/components/SearchInput';
 import { RoleBadge } from '@/components/StatusBadge';
@@ -25,7 +26,7 @@ const TABS = [
   { value: 'login', label: 'Login' },
   { value: 'admin', label: 'Admin Panel Logs' },
   { value: 'users', label: 'User Management Logs' },
-  { value: 'records', label: 'Resident & Household Records' },
+  { value: 'records', label: 'Barangay Records' },
   { value: 'all', label: 'All Activity' },
 ];
 
@@ -52,7 +53,7 @@ const ACTION_VARIANT = {
 
 const CRUD_ACTIONS = ['create', 'update', 'delete'];
 /** Barangay data modules (households & eligibility join this tab in Phases 4–5). */
-const RECORD_MODULES = ['resident', 'household'];
+const RECORD_MODULES = ['resident', 'household', 'eligibility', 'certificate'];
 
 function ActionBadge({ action }) {
   return <Badge variant={ACTION_VARIANT[action] ?? 'outline'}>{AUDIT_ACTION_LABELS[action] ?? action}</Badge>;
@@ -78,6 +79,11 @@ function Actor({ user, fallback }) {
 /** Best human label for the record an audit row is about. */
 function recordLabel(row) {
   const v = row.newValues ?? row.oldValues ?? {};
+  if (v['_meta.job'] || v._meta?.job) return 'Nightly eligibility job';
+  if (v.controlNo) return `${v.controlNo} · ${v.residentName ?? ''}`;
+  if (v._meta?.dataset) return `CSV export: ${v._meta.dataset} (${v._meta.rows} rows)`;
+  if (v.residentName) return `${v.residentName} · ${v.typeLabel ?? v.type}`;
+  if (v.code && v.label && row.module === 'eligibility') return `Sector: ${v.label}`;
   return v.fullName ?? v.name ?? v.email ?? (v.householdNo && `Household ${v.householdNo}`) ?? (row.recordId ? `${row.recordId.slice(0, 8)}…` : '—');
 }
 
@@ -411,11 +417,19 @@ export function AuditTrail({ scoped = false }) {
             {...search}
           />
 
-          {hasFilters && (
-            <Button variant="ghost" size="sm" onClick={clearFilters} className="xl:ml-auto">
-              <FilterX /> Clear
-            </Button>
-          )}
+          <div className="flex items-center gap-2 xl:ml-auto">
+            {hasFilters && (
+              <Button variant="ghost" size="sm" onClick={clearFilters}>
+                <FilterX /> Clear
+              </Button>
+            )}
+            <ExportButton
+              size="sm"
+              dataset={tab === 'login' ? 'login-logs' : 'audit-logs'}
+              params={tab === 'all' ? common : tab === 'users' ? { ...request.q, module: 'user' } : request.q}
+              label="Export CSV"
+            />
+          </div>
         </div>
 
         <Table className={cn(isFetching && !isLoading && 'opacity-60 transition-opacity')}>

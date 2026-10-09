@@ -16,7 +16,7 @@ async function sectorCounts(barangayId) {
 
 /** Super-admin dashboard: platform totals and per-barangay account counts. */
 export async function adminSummary() {
-  const [provinces, cities, barangays, activeBarangays, usersByRole, onboarded, residents, sectors] = await Promise.all([
+  const [provinces, cities, barangays, activeBarangays, usersByRole, onboarded, residents, sectors, households] = await Promise.all([
     prisma.province.count(),
     prisma.city.count(),
     prisma.barangay.count(),
@@ -31,11 +31,14 @@ export async function adminSummary() {
         name: true,
         status: true,
         city: { select: { name: true, province: { select: { name: true } } } },
-        _count: { select: { users: { where: { deletedAt: null } }, residents: { where: LIVING } } },
+        _count: {
+          select: { users: { where: { deletedAt: null } }, residents: { where: LIVING }, households: { where: { deletedAt: null } } },
+        },
       },
     }),
     prisma.resident.count({ where: LIVING }),
     sectorCounts(null),
+    prisma.household.count({ where: { deletedAt: null } }),
   ]);
 
   const roles = Object.fromEntries(usersByRole.map((r) => [r.role, r._count._all]));
@@ -46,8 +49,8 @@ export async function adminSummary() {
     onboardedBarangays: activeBarangays,
     users: { total: Object.values(roles).reduce((a, b) => a + b, 0), byRole: roles },
     residents,
+    households,
     sectors,
-    // Household counts arrive with Phase 4.
     topBarangays: onboarded.map((b) => ({
       id: b.id,
       name: b.name,
@@ -56,13 +59,14 @@ export async function adminSummary() {
       province: b.city.province.name,
       users: b._count.users,
       residents: b._count.residents,
+      households: b._count.households,
     })),
   };
 }
 
 /** Barangay dashboard: scoped to the caller's barangay. */
 export async function barangaySummary(barangayId) {
-  const [barangay, usersByRole, residents, sectors, byStatus] = await Promise.all([
+  const [barangay, usersByRole, residents, sectors, byStatus, households, unassigned] = await Promise.all([
     prisma.barangay.findUnique({
       where: { id: barangayId },
       select: {
@@ -79,6 +83,8 @@ export async function barangaySummary(barangayId) {
     prisma.resident.count({ where: { barangayId, ...LIVING } }),
     sectorCounts(barangayId),
     prisma.resident.groupBy({ by: ['status'], where: { barangayId, deletedAt: null }, _count: { _all: true } }),
+    prisma.household.count({ where: { barangayId, deletedAt: null } }),
+    prisma.resident.count({ where: { barangayId, ...LIVING, householdId: null } }),
   ]);
   const roles = Object.fromEntries(usersByRole.map((r) => [r.role, r._count._all]));
   return {
@@ -86,7 +92,8 @@ export async function barangaySummary(barangayId) {
     users: { total: Object.values(roles).reduce((a, b) => a + b, 0), byRole: roles },
     residents,
     residentsByStatus: Object.fromEntries(byStatus.map((r) => [r.status, r._count._all])),
-    households: null, // Phase 4
+    households,
+    residentsWithoutHousehold: unassigned,
     sectors,
   };
 }

@@ -99,6 +99,8 @@ export const residentListQuery = paginationQuery.extend({
   ageMin: z.coerce.number().int().min(0).max(130).optional(),
   ageMax: z.coerce.number().int().min(0).max(130).optional(),
   householdId: uuid.optional(),
+  /** true → only residents not linked to any household. */
+  unassigned: z.enum(['true', 'false']).optional(),
   barangayId: uuid.optional(),
   sort: z.enum(['name', 'newest', 'age']).default('name'),
 });

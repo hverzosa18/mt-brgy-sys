@@ -61,3 +61,17 @@ export const residentsApi = {
   removeFile: (id, kind) => api.delete(`/residents/${id}/${kind}`).then((r) => r.data.data),
   fileBlob: (id, kind) => api.get(`/residents/${id}/${kind}`, { responseType: 'blob' }).then((r) => r.data),
 };
+
+export const householdsApi = {
+  list: (params) => api.get('/households', { params: clean(params) }).then((r) => r.data),
+  get: (id) => api.get(`/households/${id}`).then((r) => r.data.data),
+  create: (body) => api.post('/households', body).then((r) => r.data.data),
+  update: (id, body) => api.patch(`/households/${id}`, body).then((r) => r.data.data),
+  remove: (id) => api.delete(`/households/${id}`),
+  puroks: () => api.get('/households/puroks').then((r) => r.data.data),
+  nextNumber: () => api.get('/households/next-number').then((r) => r.data.data),
+  addMember: (id, body) => api.post(`/households/${id}/members`, body).then((r) => r.data.data),
+  updateMember: (id, residentId, body) => api.patch(`/households/${id}/members/${residentId}`, body).then((r) => r.data.data),
+  removeMember: (id, residentId) => api.delete(`/households/${id}/members/${residentId}`).then((r) => r.data.data),
+  setHead: (id, residentId) => api.post(`/households/${id}/head`, { residentId }).then((r) => r.data.data),
+};

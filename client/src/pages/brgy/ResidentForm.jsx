@@ -11,7 +11,6 @@ import {
   INCOME_LABELS,
   MANUAL_SECTORS,
   RELATIONSHIP_LABELS,
-  RELATIONSHIPS_TO_HEAD,
   RESIDENT_STATUS_LABELS,
   RESIDENT_STATUSES,
   residentCreateSchema,
@@ -22,7 +21,7 @@ import {
 } from '@brgy/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Loader2, Save, Trash2, UserRound } from 'lucide-react';
+import { ArrowLeft, Check, Home, Loader2, Save, Trash2, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Link, useBlocker, useNavigate, useParams } from 'react-router';
@@ -59,7 +58,6 @@ const EMPTY = {
   email: '',
   occupation: '',
   education: '',
-  relationshipToHead: '',
   address: '',
   status: 'active',
   sectors: [],
@@ -295,7 +293,8 @@ export default function ResidentFormPage() {
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
-  const onSubmit = (values) => save.mutate({ values });
+  // Household membership and relationship are managed on the household page.
+  const onSubmit = ({ relationshipToHead: _ignored, ...values }) => save.mutate({ values });
   const onInvalid = () => toast.error('Please fix the highlighted fields.');
 
   const onFileChanged = (updated) => {
@@ -443,18 +442,29 @@ export default function ResidentFormPage() {
                 <TextField control={c} name="contact" label="Mobile / phone" inputMode="tel" placeholder="09XX XXX XXXX" />
                 <TextField control={c} name="email" label="Email" type="email" className="lg:col-span-1" />
                 <TextField control={c} name="address" label="Address" placeholder="House no., street, purok / sitio" className="sm:col-span-2" />
-                <SelectField
-                  control={c}
-                  name="relationshipToHead"
-                  label="Relationship to household head"
-                  options={RELATIONSHIPS_TO_HEAD}
-                  labels={RELATIONSHIP_LABELS}
-                  className="sm:col-span-2"
-                  disabled={readOnly}
-                />
-                <p className="text-muted-foreground self-end pb-2 text-xs sm:col-span-2">
-                  Linking residents to a household record comes with the Households module (Phase 4).
-                </p>
+                <div className="bg-muted/40 flex flex-wrap items-center gap-3 rounded-md border px-3 py-2.5 text-sm sm:col-span-2">
+                  <Home className="text-muted-foreground size-4 shrink-0" />
+                  {resident?.household ? (
+                    <span>
+                      {resident.isHead ? 'Head of ' : 'Member of '}
+                      <Link to={`/brgy/households/${resident.household.id}`} className="text-primary font-medium underline">
+                        household {resident.household.householdNo}
+                      </Link>
+                      {resident.relationshipToHead && !resident.isHead && (
+                        <span className="text-muted-foreground"> · {RELATIONSHIP_LABELS[resident.relationshipToHead]}</span>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">
+                      Not in a household yet.{' '}
+                      {!isNew && (
+                        <Link to="/brgy/households" className="text-primary underline">
+                          Add them from Households
+                        </Link>
+                      )}
+                    </span>
+                  )}
+                </div>
               </Section>
 
               <Section title="Education & livelihood">

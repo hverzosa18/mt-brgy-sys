@@ -1,7 +1,7 @@
 # Barangay Information System
 
 Multi-barangay records platform on the PERN stack (PostgreSQL · Express · React · Node.js).
-This repository implements **Phase 1 — Foundation**, **Phase 2 — Audit System** and **Phase 3 — Residents** of the implementation plan.
+This repository implements Phases 1–4 of the implementation plan: **Foundation**, **Audit System**, **Residents** and **Households**.
 
 | Layer | Choice |
 | --- | --- |
@@ -66,7 +66,7 @@ mt-brgy-sys/
 ├─ server/
 │  ├─ prisma/
 │  │  ├─ schema.prisma       # Phase 1 data model
-│  │  ├─ migrations/         # init, audit, residents
+│  │  ├─ migrations/         # init, audit, residents, households
 │  │  ├─ sql/app_user.sql    # optional restricted DB role for production
 │  │  ├─ data/psgc.json      # PSGC import (Apache-2.0, isaacdarcilla/philippine-addresses)
 │  │  └─ seed.js
@@ -76,7 +76,7 @@ mt-brgy-sys/
 │     ├─ config/             # env validation, constants
 │     ├─ db/                 # Prisma client
 │     ├─ middlewares/        # auth, authorize, tenantScope, audit, upload, validate, rateLimit, error
-│     ├─ services/           # auth, token, geo, user, stats, audit, resident, storage
+│     ├─ services/           # auth, token, geo, user, stats, audit, resident, household, storage
 │     ├─ controllers/
 │     ├─ routes/
 │     └─ validators/         # re-exports @brgy/shared
@@ -146,8 +146,7 @@ mt-brgy-sys/
 **Database** — `residents` (spec §5.5) with `ResidentStatus` and `Sector` enums, the JSONB `profile`
 (religion, nationality, blood type, income bracket, employment status, registered voter, precinct no.)
 and the §5.8 indexes: `(barangay_id, last_name)`, `(household_id)`, GIN on `sectors`, and `pg_trgm` GIN
-indexes on first and last name for fast partial-name search. `household_id` is a plain column until
-Phase 4 adds the households table and its foreign key.
+indexes on first and last name for fast partial-name search.
 
 **Server**
 - `GET /api/residents` — `search` (every word must match a name part, so "juan cruz" finds
@@ -173,6 +172,32 @@ Phase 4 adds the households table and its foreign key.
 - Dashboards show resident, senior, PWD and solo-parent counts; the Audit Trail gains a
   **Resident Records** tab.
 
+## Phase 4 scope — Households
+
+**Database** — `households` (spec §5.4): household no. (unique per barangay), purok, street, landmark,
+dwelling type, water source, electricity, monthly income range, and `head_id` (unique — a resident heads
+at most one household). Members are linked through `residents.household_id`, now a real foreign key.
+`memberCount` is never stored; it's computed with `_count` so it can't drift. All FKs are `ON DELETE RESTRICT`.
+
+**Server**
+- `GET /api/households` — search (household no., purok, street, landmark, head's name), `purok`,
+  `hasHead`, `sort` (number · members · newest), `page`. `GET /households/puroks` feeds the purok filter and
+  `GET /households/next-number` suggests the next free number (e.g. `0042`).
+- `POST / GET / PATCH / DELETE /api/households/:id` — create can set the head (added as a member
+  automatically). Delete is soft: members are unlinked and the number is freed for reuse.
+- Member linking: `POST /households/:id/members` (`residentId`, `relationshipToHead`; moving someone out of
+  another household needs `move: true` after a `409 in_other_household`), `PATCH|DELETE /households/:id/members/:residentId`,
+  and `POST /households/:id/head`. Changing the head keeps the old head as a member.
+- `GET /residents?unassigned=true` lists residents without a household. Deleting a resident who heads a
+  household clears that household's head.
+- Everything is audited under module `household`, with notes such as "member added: Juan Dela Cruz".
+
+**Client**
+- `/brgy/households` — search, purok and head filters, sorting, member counts.
+- `/brgy/households/:id` — household details, the members table (head first) with inline relationship
+  editing, make-head, remove, and **Add member** (searchable resident picker, move confirmation).
+- Resident profiles link to their household; dashboards count households and unassigned residents.
+
 ### Access matrix
 
 | Endpoint | super_admin | brgy_admin | brgy_staff | viewer |
@@ -186,10 +211,12 @@ Phase 4 adds the households table and its foreign key.
 | Audit & login logs | all | own barangay | | |
 | Residents — read | all | own | own | own |
 | Residents — write | | own | own | |
+| Households — read | all | own | own | own |
+| Households — write | | own | own | |
 
 ## Next phases
 
-4. Households · 5. Eligibility · 6. Reports & polish
+5. Eligibility · 6. Reports & polish
 
 ## Notes
 

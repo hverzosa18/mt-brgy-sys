@@ -15,7 +15,6 @@ import { useAuth } from '@/context/AuthContext';
 import { formatNumber } from '@/lib/utils';
 
 const upcoming = [
-  { icon: Home, title: 'Households', phase: 'Phase 4', text: 'Household records, dwelling info, and linked members.' },
   { icon: BadgeCheck, title: 'Eligibility', phase: 'Phase 5', text: 'Sector ID numbers, expiry dates, documents, nightly senior re-tagging.' },
   { icon: FileText, title: 'Reports', phase: 'Phase 6', text: 'Printable certificates and CSV exports.' },
 ];
@@ -37,7 +36,13 @@ export default function BrgyDashboard() {
       {/* Spec §8: residents, households, seniors, PWD, solo parents */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard label="Residents" value={data?.residents} icon={Users} loading={isLoading} hint="Active profiles" accent />
-        <StatCard label="Households" value={data?.households} icon={Home} loading={isLoading} hint="Available in Phase 4" />
+        <StatCard
+          label="Households"
+          value={data?.households}
+          icon={Home}
+          loading={isLoading}
+          hint={data?.residentsWithoutHousehold ? `${formatNumber(data.residentsWithoutHousehold)} residents unassigned` : undefined}
+        />
         <StatCard label="Seniors" value={data && (data.sectors?.senior ?? 0)} icon={HeartHandshake} loading={isLoading} hint="Age 60+, auto-tagged" />
         <StatCard label="PWD" value={data && (data.sectors?.pwd ?? 0)} icon={Accessibility} loading={isLoading} />
         <StatCard label="Solo parents" value={data && (data.sectors?.solo_parent ?? 0)} icon={UserCog} loading={isLoading} />
@@ -85,7 +90,7 @@ export default function BrgyDashboard() {
             <CardTitle>Coming next</CardTitle>
             <CardDescription>Modules being rolled out for your barangay.</CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-3">
+          <CardContent className="grid gap-3 sm:grid-cols-2">
             {upcoming.map((m) => (
               <div key={m.title} className="bg-muted/40 space-y-2 rounded-lg border p-4">
                 <div className="flex items-center justify-between">

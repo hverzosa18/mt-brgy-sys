@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Check, ChevronsUpDown, Loader2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { barangaysApi, citiesApi, provincesApi } from '@/api/endpoints';
+import { barangaysApi, citiesApi, provincesApi, residentsApi } from '@/api/endpoints';
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -22,6 +22,8 @@ export function EntityCombobox({
   searchPlaceholder = 'Search…',
   emptyText = 'No results.',
   getSublabel,
+  getLabel = (item) => item.name,
+  renderItemExtra,
   initialLabel,
   clearable = false,
   disabled = false,
@@ -93,16 +95,17 @@ export function EntityCombobox({
                   key={item.id}
                   value={item.id}
                   onSelect={() => {
-                    setLabel(item.name);
+                    setLabel(getLabel(item));
                     onChange(item.id, item);
                     setOpen(false);
                   }}
                 >
                   <Check className={cn('size-4', value === item.id ? 'opacity-100' : 'opacity-0')} />
                   <div className="min-w-0">
-                    <p className="truncate">{item.name}</p>
+                    <p className="truncate">{getLabel(item)}</p>
                     {getSublabel && <p className="text-muted-foreground truncate text-xs">{getSublabel(item)}</p>}
                   </div>
+                  {renderItemExtra?.(item)}
                 </CommandItem>
               ))}
             </CommandGroup>
@@ -144,6 +147,24 @@ export const BarangayCombobox = ({ cityId, ...props }) => (
     placeholder="Select barangay"
     searchPlaceholder="Search barangay…"
     getSublabel={(b) => `${b.city?.name ?? ''}, ${b.city?.province?.name ?? ''}`}
+    {...props}
+  />
+);
+
+export const ResidentCombobox = ({ unassignedOnly = false, ...props }) => (
+  <EntityCombobox
+    queryKey={['residents', 'picker']}
+    fetcher={residentsApi.list}
+    params={{ status: 'active', ...(unassignedOnly && { unassigned: 'true' }) }}
+    placeholder="Select resident"
+    searchPlaceholder="Search name…"
+    emptyText="No matching residents."
+    getLabel={(r) => r.fullName}
+    getSublabel={(r) =>
+      [`${r.age} yrs`, r.sex === 'male' ? 'M' : 'F', r.household ? `Household ${r.household.householdNo}` : 'No household']
+        .filter(Boolean)
+        .join(' · ')
+    }
     {...props}
   />
 );

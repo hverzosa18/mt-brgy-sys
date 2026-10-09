@@ -20,8 +20,11 @@ export function computeSectors(manual, birthDateISO) {
 export function toResident(row) {
   if (!row) return row;
   const birthDate = dateOnly(row.birthDate);
+  const { household, headOf, ...rest } = row;
   return {
-    ...row,
+    ...rest,
+    ...(household !== undefined && { household: household && !household.deletedAt ? { id: household.id, householdNo: household.householdNo, purok: household.purok ?? null } : null }),
+    ...(headOf !== undefined && { isHead: Boolean(headOf) }),
     birthDate,
     age: birthDate ? ageFrom(birthDate) : null,
     fullName: [row.firstName, row.middleName, row.lastName, row.suffix].filter(Boolean).join(' '),
@@ -74,8 +77,10 @@ const listSelect = {
   validIdUrl: true,
   status: true,
   sectors: true,
+  relationshipToHead: true,
   createdAt: true,
   updatedAt: true,
+  household: { select: { id: true, householdNo: true, deletedAt: true } },
 };
 
 const ORDER = {
@@ -90,6 +95,7 @@ export async function listResidents(q, tenant) {
     q.status && q.status !== 'all' ? { status: q.status } : {},
     q.sex ? { sex: q.sex } : {},
     q.householdId ? { householdId: q.householdId } : {},
+    q.unassigned === 'true' ? { householdId: null } : {},
     tenant.isSuperAdmin && q.barangayId ? { barangayId: q.barangayId } : {},
     ageRange(q.ageMin, q.ageMax),
     ...(q.search ? nameSearch(q.search) : []),
@@ -105,7 +111,11 @@ export async function listResidents(q, tenant) {
 async function findRow(id, tenant) {
   const row = await prisma.resident.findFirst({
     where: scoped(tenant, { id }),
-    include: { barangay: { select: { id: true, name: true, city: { select: { name: true } } } } },
+    include: {
+      barangay: { select: { id: true, name: true, city: { select: { name: true } } } },
+      household: { select: { id: true, householdNo: true, purok: true, deletedAt: true } },
+      headOf: { select: { id: true } },
+    },
   });
   if (!row) throw notFound('Resident not found');
   return row;
@@ -169,7 +179,7 @@ export async function updateResident(id, input, tenant, { allowDuplicate = false
     );
   }
 
-  const row = await prisma.resident.update({
+  await prisma.resident.update({
     where: { id },
     data: {
       ...input,
@@ -179,13 +189,17 @@ export async function updateResident(id, input, tenant, { allowDuplicate = false
       sectors: computeSectors(manual, birthDate),
     },
   });
-  return toResident(row);
+  return getResident(id, tenant);
 }
 
 /** Soft delete (spec §12.2) — the row and its files stay so audit references remain valid. */
 export async function deleteResident(id, tenant) {
-  await findRow(id, tenant);
-  await prisma.resident.update({ where: { id }, data: { deletedAt: new Date() } });
+  const row = await findRow(id, tenant);
+  await prisma.$transaction([
+    // A deleted resident can't stay household head.
+    ...(row.headOf ? [prisma.household.update({ where: { id: row.headOf.id }, data: { headId: null } })] : []),
+    prisma.resident.update({ where: { id }, data: { deletedAt: new Date() } }),
+  ]);
 }
 
 // ─── Files: photo & valid ID ────────────────────────────────────────────
@@ -200,9 +214,9 @@ export async function setResidentFile(id, kind, file, tenant) {
   const existing = await findRow(id, tenant);
   const key = await saveUpload(file, { folder: `residents/${existing.barangayId}/${kind}`, allowed: spec.allowed });
   try {
-    const row = await prisma.resident.update({ where: { id }, data: { [spec.column]: key } });
+    await prisma.resident.update({ where: { id }, data: { [spec.column]: key } });
     await removeUpload(existing[spec.column]);
-    return toResident(row);
+    return getResident(id, tenant);
   } catch (err) {
     await removeUpload(key);
     throw err;
@@ -212,9 +226,9 @@ export async function setResidentFile(id, kind, file, tenant) {
 export async function clearResidentFile(id, kind, tenant) {
   const spec = FILE_KINDS[kind];
   const existing = await findRow(id, tenant);
-  const row = await prisma.resident.update({ where: { id }, data: { [spec.column]: null } });
+  await prisma.resident.update({ where: { id }, data: { [spec.column]: null } });
   await removeUpload(existing[spec.column]);
-  return toResident(row);
+  return getResident(id, tenant);
 }
 
 export async function getResidentFile(id, kind, tenant) {

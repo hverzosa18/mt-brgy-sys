@@ -25,7 +25,7 @@ const TABS = [
   { value: 'login', label: 'Login' },
   { value: 'admin', label: 'Admin Panel Logs' },
   { value: 'users', label: 'User Management Logs' },
-  { value: 'records', label: 'Resident Records' },
+  { value: 'records', label: 'Resident & Household Records' },
   { value: 'all', label: 'All Activity' },
 ];
 
@@ -52,7 +52,7 @@ const ACTION_VARIANT = {
 
 const CRUD_ACTIONS = ['create', 'update', 'delete'];
 /** Barangay data modules (households & eligibility join this tab in Phases 4–5). */
-const RECORD_MODULES = ['resident'];
+const RECORD_MODULES = ['resident', 'household'];
 
 function ActionBadge({ action }) {
   return <Badge variant={ACTION_VARIANT[action] ?? 'outline'}>{AUDIT_ACTION_LABELS[action] ?? action}</Badge>;
@@ -78,7 +78,7 @@ function Actor({ user, fallback }) {
 /** Best human label for the record an audit row is about. */
 function recordLabel(row) {
   const v = row.newValues ?? row.oldValues ?? {};
-  return v.fullName ?? v.name ?? v.email ?? (row.recordId ? `${row.recordId.slice(0, 8)}…` : '—');
+  return v.fullName ?? v.name ?? v.email ?? (v.householdNo && `Household ${v.householdNo}`) ?? (row.recordId ? `${row.recordId.slice(0, 8)}…` : '—');
 }
 
 function BarangayCell({ barangay }) {

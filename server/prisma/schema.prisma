@@ -1,6 +1,6 @@
-// Barangay Information System — Phases 1–3 (Foundation, Audit, Residents)
-// Geography (Province → City → Barangay), Users, sessions, audit + login logs, residents.
-// Later phases add households and eligibility.
+// Barangay Information System — Phases 1–4 (Foundation, Audit, Residents, Households)
+// Geography (Province → City → Barangay), Users, sessions, audit + login logs, residents, households.
+// Phase 5 adds eligibility.
 
 generator client {
   provider = "prisma-client-js"
@@ -110,7 +110,8 @@ model Barangay {
   contact   String?
   status    RecordStatus @default(active)
   users     User[]
-  residents Resident[]
+  residents  Resident[]
+  households Household[]
   createdAt DateTime     @default(now()) @map("created_at")
   updatedAt DateTime     @updatedAt @map("updated_at")
 
@@ -160,7 +161,6 @@ model RefreshToken {
 }
 
 // ─── Residents (Phase 3) ───────────────────────────────────────────────
-// householdId is a plain column for now; Phase 4 adds the Household model and its FK.
 // `sectors` is a denormalized copy for fast filtering (spec §10.1); Phase 5 makes the
 // eligibilities table its source of truth.
 
@@ -169,6 +169,8 @@ model Resident {
   barangayId         String         @map("barangay_id") @db.Uuid
   barangay           Barangay       @relation(fields: [barangayId], references: [id], onDelete: Restrict)
   householdId        String?        @map("household_id") @db.Uuid
+  household          Household?     @relation("HouseholdMembers", fields: [householdId], references: [id], onDelete: Restrict)
+  headOf             Household?     @relation("HouseholdHead")
   firstName          String         @map("first_name")
   middleName         String?        @map("middle_name")
   lastName           String         @map("last_name")
@@ -200,6 +202,34 @@ model Resident {
   @@index([firstName(ops: raw("gin_trgm_ops"))], type: Gin, map: "residents_first_name_trgm_idx")
   @@index([lastName(ops: raw("gin_trgm_ops"))], type: Gin, map: "residents_last_name_trgm_idx")
   @@map("residents")
+}
+
+// ─── Households (Phase 4) ──────────────────────────────────────────────
+// memberCount is not stored; it is computed with _count so it can never drift (spec §5.4).
+// Members are linked through residents.household_id.
+
+model Household {
+  id                  String     @id @default(uuid()) @db.Uuid
+  barangayId          String     @map("barangay_id") @db.Uuid
+  barangay            Barangay   @relation(fields: [barangayId], references: [id], onDelete: Restrict)
+  householdNo         String     @map("household_no")
+  purok               String?
+  street              String?
+  landmark            String?
+  headId              String?    @unique @map("head_id") @db.Uuid
+  head                Resident?  @relation("HouseholdHead", fields: [headId], references: [id], onDelete: Restrict)
+  members             Resident[] @relation("HouseholdMembers")
+  dwellingType        String?    @map("dwelling_type")
+  waterSource         String?    @map("water_source")
+  electricitySource   String?    @map("electricity_source")
+  monthlyIncomeRange  String?    @map("monthly_income_range")
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
+  deletedAt           DateTime?  @map("deleted_at")
+
+  @@unique([barangayId, householdNo])
+  @@index([barangayId, purok])
+  @@map("households")
 }
 
 // ─── Audit (Phase 2) ───────────────────────────────────────────────────

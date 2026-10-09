@@ -54,7 +54,8 @@ export default function AdminDashboard() {
           <CardHeader>
             <CardTitle>Onboarded barangays</CardTitle>
             <CardDescription>
-              Barangays with the most user accounts · {formatNumber(data?.residents)} active residents platform-wide.
+              Barangays with the most user accounts · {formatNumber(data?.residents)} active residents and{' '}
+              {formatNumber(data?.households)} households platform-wide.
             </CardDescription>
             <CardAction>
               <Button variant="ghost" size="sm" asChild>
@@ -84,6 +85,7 @@ export default function AdminDashboard() {
                     <TableHead>Location</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="text-right">Residents</TableHead>
+                    <TableHead className="text-right">Households</TableHead>
                     <TableHead className="pr-6 text-right">Users</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -98,6 +100,7 @@ export default function AdminDashboard() {
                         <StatusBadge status={b.status} />
                       </TableCell>
                       <TableCell className="tabular text-right">{formatNumber(b.residents)}</TableCell>
+                      <TableCell className="tabular text-right">{formatNumber(b.households)}</TableCell>
                       <TableCell className="tabular pr-6 text-right">{formatNumber(b.users)}</TableCell>
                     </TableRow>
                   ))}

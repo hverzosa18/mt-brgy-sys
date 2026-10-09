@@ -150,3 +150,32 @@ export const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 export const UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
 export const PHOTO_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const VALID_ID_MIME_TYPES = [...PHOTO_MIME_TYPES, 'application/pdf'];
+
+// ─── Households (Phase 4) ─────────────────────────────────────────────
+export const DWELLING_TYPES = ['concrete', 'semi_concrete', 'light_materials', 'makeshift', 'mixed'];
+export const DWELLING_LABELS = Object.freeze({
+  concrete: 'Concrete',
+  semi_concrete: 'Semi-concrete',
+  light_materials: 'Wood / light materials',
+  makeshift: 'Makeshift / salvaged',
+  mixed: 'Mixed materials',
+});
+
+export const WATER_SOURCES = ['level_3', 'level_2', 'level_1', 'refilling_station', 'spring_river', 'other'];
+export const WATER_LABELS = Object.freeze({
+  level_3: 'Level III – piped into home',
+  level_2: 'Level II – communal faucet',
+  level_1: 'Level I – well / hand pump',
+  refilling_station: 'Water refilling station',
+  spring_river: 'Spring / river / rain',
+  other: 'Other',
+});
+
+export const ELECTRICITY_SOURCES = ['utility', 'solar', 'generator', 'shared', 'none'];
+export const ELECTRICITY_LABELS = Object.freeze({
+  utility: 'Electric cooperative / utility',
+  solar: 'Solar',
+  generator: 'Generator',
+  shared: 'Shared connection',
+  none: 'No electricity',
+});
